@@ -53,3 +53,11 @@ CREATE TABLE IF NOT EXISTS anchors (
 );
 CREATE INDEX IF NOT EXISTS anchors_geom_idx ON anchors USING gist (geom);
 CREATE INDEX IF NOT EXISTS anchors_name_idx ON anchors (city, norm_name);
+
+-- Retrieval (M2): one short text per place, its full-text vector and its embedding.
+CREATE EXTENSION IF NOT EXISTS unaccent;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS doc        text;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS doc_tsv    tsvector;
+ALTER TABLE places ADD COLUMN IF NOT EXISTS embedding  vector(384);
+ALTER TABLE places ADD COLUMN IF NOT EXISTS embed_hash text;   -- sha1(model + doc) the embedding was made from
+CREATE INDEX IF NOT EXISTS places_doc_tsv_idx ON places USING gin (doc_tsv);
