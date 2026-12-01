@@ -1,0 +1,73 @@
+# Main session handoff
+
+**For a fresh "main" session** that coordinates CityScout. Read this, then `docs/design.md`. You don't build milestones yourself: you write handoff docs, the user runs them in separate sessions, and you review, fix small things, merge and push.
+
+## How we work
+
+1. **Main session** (you) writes a handoff doc in `docs/milestones/` (or `docs/spikes/`). Each one has: context, ground rules, what to build, out of scope, "done when", and the output (a summary of under 300 words for the user to paste back).
+2. The user runs it in a **new session** in `Documents\CityScout`: *"Read docs/milestones/<doc>.md and build it."* That session works on its own branch (`m1-data`, `m2-retrieval`, `m3-agent`…), commits there, and doesn't push or merge.
+3. When the user says it's done, you **review** the branch:
+   - `git log main..<branch>`, `git diff --stat main...<branch>`
+   - read the core files and the results docs
+   - run the tests and one re-run or eval
+   - probe one or two real queries to test suspicions
+4. Report the findings, then **ask** before fixing. Make small fixes on the branch, re-run, commit, `git merge --ff-only` into `main`, and push. **Ask before every push**; approval doesn't carry over.
+5. Keep docs in sync: fold findings into `docs/design.md` when a milestone changes the design.
+
+**User preferences:**
+- Keep things light and understandable. It's a personal side project with no productization plans.
+- Never over-engineer and never over-test: tests only for logic that's easy to get wrong.
+- Use fresh sessions for each piece of work, to keep context small.
+- Ask questions when a decision is the user's to make; otherwise recommend a choice and go.
+
+**Commits:** end messages with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. Repo: https://github.com/gupta6OO7/CityScout (branch `main`).
+
+## Where things stand (2026-12-02)
+
+| Step | State | Notes |
+|---|---|---|
+| Spike 1: Berlin data | done, merged | `docs/spikes/01-berlin-data-results.md`; scripts in `spikes/01_data/` |
+| M1: Data | done, merged | Ingest, schema, coverage report (`docs/reports/berlin-coverage.md`). ~14k places, 97 neighborhoods, ~9.4k street anchors |
+| M2: Retrieval and evals | done, merged | `retrieve()`, generated eval set, `evals/results.md` |
+| M3: Agent | **handoff written and pushed, not started** | `docs/milestones/m3-agent.md`. The user needs `ANTHROPIC_API_KEY` (and optionally Langfuse Cloud keys) in `.env` first |
+| M4: Cost | not written | Model routing, plan cache, prompt caching, cost and quality before/after |
+| M5: Second city | not written | Config only; consider Overture there |
+
+## Decisions so far (all in `docs/design.md`)
+
+- **Data and geo:** OpenStreetMap only; Overture is deferred to the second city. No H3: PostGIS does all geo.
+- **"Near X":** stations (merged by name within 500 m), Kiez points, and street clusters. Service roads and stubs under 100 m are dropped.
+- **Name rules:** a station wins over a street with the same name. A district/neighborhood name clash defaults to the neighborhood, and the answer mentions the district.
+- **Hours:** a 672-bit week evaluated over one fixed reference week, plus the after-midnight fix. `hours_state` is ok / unknown / unparsed, and `off` means unknown, not closed. Open end means until midnight.
+- **Attributes** are yes / no / unknown. Tagged no is excluded; unknown is allowed but ranks lower, and answers say "confirmed for N".
+- **Ranking:** `soft_kind`. Today it's `match` / `vibe`; M3 changes it to `name` / `dish` / `vibe`.
+  - `name` and `dish` rank by text relevance first, with tier as a label.
+  - `vibe` and filter-only queries put confirmed places first.
+  - Rerank only for names: it costs ~1 s on CPU.
+- **Models and local ML:** Haiku 5.5 (cheap) and Sonnet 5.5 (heavy). Local `multilingual-e5-small` embeddings and the `jina-reranker-v2-base-multilingual` reranker.
+- **Tooling:** Langfuse Cloud free tier for tracing. Web UI is FastAPI plus one `index.html` with Leaflet. Python runs natively on Windows; Postgres (PostGIS + pgvector) runs in docker compose. Bakeries are their own category, not cafés. The "quiet" score is parked.
+
+## Review lessons
+
+- **Verify a suspected bug before claiming it.** In the M1 review I blamed the after-midnight fix for extra hours, but the cause was the opening-hours parser itself. Run a small probe first.
+- **Check whether the eval's definition of "relevant" mirrors the code's ranking choice.** M2's cuisine relevance counted only confirmed places, which hid a ranking bug: the only bagel café in Kreuzberg was missing from the top 10.
+- **Check code that must work for any city.** The near-radius box used fixed degrees and broke above ~57°N.
+
+## Practical gotchas
+
+- **Reading files:** a context-mode hook truncates a plain `Read` of large files. Use `Read` with `offset` and `limit`, or `sed -n`.
+- **Windows console:** it's cp1252, so CLIs that print non-ASCII need `sys.stdout.reconfigure(encoding="utf-8")`.
+- **Harmless noise:** Pyright "import could not be resolved" warnings come from the editor not using the uv venv. Git's LF→CRLF warnings are harmless too.
+- **Commands:** `uv run --quiet pytest -q`, `uv run python -m cityscout.ingest berlin` (~50 s), `... cityscout.evals berlin` (~6 min, mostly rerank; run it in the background). The database must be up: `docker compose up -d`.
+- **Scratch scripts** go in the session's scratchpad or `$TEMP`, never in the repo.
+
+## Next steps
+
+1. When the user says M3 is done, review the `m3-agent` branch as above. Check in particular:
+   - the claim check really compares claims against the record
+   - Claude API usage follows the `claude-api` skill (structured outputs, no forced `tool_choice`, refusal handling)
+   - plan accuracy on the handwritten set, and whether the handwritten expected plans look right
+   - no secrets are committed (`.env` is gitignored)
+   - cost per query
+2. Write the M4 (Cost) handoff: routing heuristics beyond "escalate on invalid output", the plan cache (key = normalized plan + 15-minute slot), prompt caching (≥ 512-token prefix; verify `cache_read_input_tokens`), and cost and quality before/after on the handwritten set.
+3. Then M5: a second city through config only.
