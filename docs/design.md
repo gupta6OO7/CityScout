@@ -38,7 +38,11 @@ It is a personal side project: keep it small, readable and runnable on one Windo
 | **OpenStreetMap** (Geofabrik city extract) | Places, opening hours, attributes (Wi-Fi, outdoor seating, vegan, wheelchair, cuisine), neighborhood boundaries, stations and streets for "near X" | ODbL: attribution required. Keeping the database private avoids the share-alike rule. |
 | **Overture Maps places** | Wider coverage where OSM is thin | **Deferred.** No opening hours and few attributes, so it adds little for Berlin. Revisit for the second city. |
 
-**Adding a city** = a boundary + an OpenStreetMap extract + a timezone, then run ingest. Nothing in the code is Berlin-specific.
+**Adding a city** = an OpenStreetMap extract + the city's boundary relation (extracts spill over the border, so ingest clips to it) + a timezone + a country code (for holidays), then run ingest. Nothing in the code is Berlin-specific.
+
+**Places ingested:** `amenity` = cafe, restaurant, bar, pub, fast_food, biergarten, ice_cream, nightclub, food_court, plus `shop=bakery`. About 14.1k in Berlin. Bakeries are their own category, not cafés.
+
+Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berlin-data-results.md).
 
 ---
 
@@ -72,27 +76,37 @@ It is a personal side project: keep it small, readable and runnable on one Windo
 ## Components
 
 ### 1. Ingest
-- Load OpenStreetMap places for the city's boundary (food and drink first).
-- Load neighborhood polygons (OSM admin boundaries) and named "anchors" for "near X": stations, stops and streets.
+- Read the extract with pyosmium (one pass, ~85 s for Berlin). Ways become a point via `ST_PointOnSurface`. Clip everything to the city boundary.
+- **Attributes are three-valued:** yes / no / unknown. Normalize on ingest: outdoor_seating types (terrace, sidewalk…) → yes; `internet_access` wlan/yes → Wi-Fi yes; `cuisine` split on `;`, lowercased, spaces → `_`, junk tokens dropped.
+- **Areas:** neighborhood polygons (`admin_level=10`, 97 in Berlin) and district polygons (`admin_level=9`).
+- **Anchors for "near X":**
+  - Stations: only `railway=station|halt` and `public_transport=station`. Normalize the name (strip `S `/`U `/`S+U `, ß→ss, `Str.`→`strasse`); merge same-name stations within ~500 m into one point.
+  - Kiez names (`place=neighbourhood|quarter`) are point anchors.
+  - Streets: named road ways grouped by name, then split into clusters by distance (Berlin has 11 Hauptstraßen); each cluster is one merged line.
 - **Content hash per place:** a re-run skips unchanged places, so embeddings are only recomputed for what changed.
-- Keep each place's last-edit timestamp (for stale-hours confidence).
+- **Freshness date:** `check_date:opening_hours` → `check_date` → element timestamp. Hours older than 3 years are flagged stale.
 
 ### 2. Opening hours as a bitset
-- Parse OSM `opening_hours` into a week of 15-minute slots: 7 × 96 = 672 bits, stored as `bit(672)`.
-- "Open on Sunday at 10:30?" is a single bit check. Times are in the city's timezone.
-- Rules a week can't express (public holidays, seasonal dates) are dropped; the place keeps the raw string.
+- Parse OSM `opening_hours` with opening-hours-py into a week of 15-minute slots: 7 × 96 = 672 bits, stored as `bit(672)`. A small `clean()` fixes common typos when the raw string fails.
+- The string is evaluated over **one fixed reference week** (no holidays, no DST change), so seasonal rules resolve sensibly. Only public-holiday rules are lost.
+- **After-midnight fix:** a later rule can wipe the 00:00–06:00 spill-over of the day before (2.3% of strings, mostly bars). OR each rule's own early-morning bits back in.
+- Open end (`17:00+`) means open until midnight.
+- `hours_state`: ok / unknown / unparsed. A value with no time range (`off`, `Mo off`) or free text means **unknown**, not closed. The raw string is always kept.
+- "Open on Sunday at 10:30?" is a single bit check, in the city's timezone.
 
 ### 3. Query understanding
 - The cheap model turns the question into a typed query plan: where (area or near-anchor), category, time, required attributes, free "vibe" text.
 - The plan is validated with Pydantic. If invalid, the query escalates to the heavy model.
-- If the area or anchor is ambiguous, the agent asks the user before searching.
+- If an anchor is ambiguous (a street name with several clusters), the agent asks the user before searching. A station beats a street with the same name.
+- A name that is both a district and a neighborhood (Neukölln, Mitte, Pankow…) defaults to the neighborhood; the answer mentions the district.
 
 ### 4. Retrieval
 - **Geo filter first (PostGIS):** inside a neighborhood polygon, or within a radius of a station/street (`ST_DWithin` works for points and street lines).
-- **Hard filters:** opening hours and attributes, checked exactly.
+- **Opening hours:** places closed at the requested time are excluded; places with unknown hours rank after the confirmed open ones.
+- **Required attributes:** places tagged yes rank first, unknown come after, no is excluded. The answer says how many are confirmed (Wi-Fi is tagged on only 7.5% of places, so a strict filter would return almost nothing).
 - **Hybrid search:** Postgres full-text search plus pgvector similarity, merged with reciprocal rank fusion (RRF).
 - **Rerank:** a cross-encoder reorders the top ~30.
-- Known weakness: OSM places have little free text, so "vibe" matching may add little. The evals will tell.
+- Known weakness: the median place document is ~87 characters (name, category, tags). Vector search should help with fuzzy cuisine terms ("ramen", "brunch") but not with "quiet" or "cozy". Keep it as an eval row.
 
 ### 5. Agent (LangGraph)
 - **Nodes:** understand → (clarify) → retrieve → rerank → answer.
@@ -131,7 +145,7 @@ It is a personal side project: keep it small, readable and runnable on one Windo
 - Python (native on Windows), FastAPI, uv
 - LangGraph
 - Postgres with PostGIS, pgvector and full-text search (docker compose): one database for everything
-- OSM parsing library (chosen in spike 1), an opening_hours parser (chosen in spike 1)
+- `osmium` (pyosmium) for reading OSM, `opening-hours-py` for hours (+ `tzdata` on Windows)
 - Claude Haiku 5.5 / Claude Sonnet 5.5; a local embedding model and cross-encoder (e.g. BGE)
 - Langfuse Cloud (free tier)
 - Leaflet for the map
@@ -159,6 +173,7 @@ It is a personal side project: keep it small, readable and runnable on one Windo
 
 ## Risks
 
-- **Stale hours:** OSM hours can be out of date. Show when they were last edited and lower confidence for old ones.
+- **Stale hours:** OSM hours can be out of date. Show the freshness date and flag hours older than 3 years.
+- **Sparse tags:** Wi-Fi (7.5%) and vegan (19%) are rarely tagged, so answers must say "confirmed for N places" rather than imply the rest lack it.
 - **No reviews / little text:** "best" and "vibe" rely on tags and names, so they're weak.
 - **ODbL:** publishing the database requires the same license; keeping it private avoids that.
