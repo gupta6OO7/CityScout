@@ -1,0 +1,16 @@
+name = "Berlin"
+extract_url = "https://download.geofabrik.de/europe/germany/berlin-latest.osm.pbf"
+boundary_relation = 62422          # Berlin, boundary=administrative admin_level=4
+timezone = "Europe/Berlin"
+country = "DE"                     # for public-holiday rules in opening_hours
+center = [52.52, 13.405]           # lat, lon; fallback coords for sunrise/sunset
+# Monday of a week with no public holidays and no DST change; hours are evaluated over it.
+reference_week = "2026-06-08"
+
+# OSM admin levels used as areas: district, neighborhood.
+district_level = 9
+neighborhood_level = 10
+
+[categories]
+amenity = ["cafe", "restaurant", "bar", "pub", "fast_food", "biergarten", "ice_cream", "nightclub", "food_court"]
+shop = ["bakery"]

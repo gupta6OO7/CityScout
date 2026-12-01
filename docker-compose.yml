@@ -1,0 +1,18 @@
+services:
+  db:
+    build: docker/db
+    environment:
+      POSTGRES_USER: cityscout
+      POSTGRES_PASSWORD: cityscout
+      POSTGRES_DB: cityscout
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cityscout"]
+      interval: 5s
+      retries: 10
+
+volumes:
+  pgdata:
