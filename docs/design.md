@@ -155,8 +155,8 @@ Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berli
 ## Milestones
 
 **Data:** ingest Berlin, hours bitsets, neighborhoods and anchors, a coverage report.
-**Retrieval and evals:** generated test set, keyword baseline, then hybrid search, then rerank, with metrics for each step.
-**Agent:** LangGraph flow, query understanding, cited answers with the claim check, tracing, map page.
+**Retrieval and evals:** query plan model, generated test set (filters, cuisine/dish, names), keyword baseline, then vector, hybrid and rerank, with metrics for each step.
+**Agent:** LangGraph flow, query understanding with the handwritten set and query-plan accuracy, cited answers with the claim check, tracing, map page.
 **Cost:** model routing, plan cache, prompt caching, with cost and quality before and after.
 **Second city:** add one more city through config only (consider Overture here).
 
