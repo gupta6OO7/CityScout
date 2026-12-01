@@ -29,7 +29,7 @@
 | Spike 1: Berlin data | done, merged | `docs/spikes/01-berlin-data-results.md`; scripts in `spikes/01_data/` |
 | M1: Data | done, merged | Ingest, schema, coverage report (`docs/reports/berlin-coverage.md`). ~14k places, 97 neighborhoods, ~9.4k street anchors |
 | M2: Retrieval and evals | done, merged | `retrieve()`, generated eval set, `evals/results.md` |
-| M3: Agent | **handoff written and pushed, not started** | `docs/milestones/m3-agent.md`. The user needs `ANTHROPIC_API_KEY` (and optionally Langfuse Cloud keys) in `.env` first |
+| M3: Agent | **handoff written, not started** | `docs/milestones/m3-agent.md`. Uses Gemini (switched from Claude: an Anthropic key needs prepaid credit). `GEMINI_API_KEY` and Langfuse keys are already in `.env` (free tier; Langfuse JP region) |
 | M4: Cost | not written | Model routing, plan cache, prompt caching, cost and quality before/after |
 | M5: Second city | not written | Config only; consider Overture there |
 
@@ -44,7 +44,7 @@
   - `name` and `dish` rank by text relevance first, with tier as a label.
   - `vibe` and filter-only queries put confirmed places first.
   - Rerank only for names: it costs ~1 s on CPU.
-- **Models and local ML:** Haiku 5.5 (cheap) and Sonnet 5.5 (heavy). Local `multilingual-e5-small` embeddings and the `jina-reranker-v2-base-multilingual` reranker.
+- **Models and local ML:** Google Gemini through the `google-genai` SDK, on the free tier: a Flash-Lite-class model (cheap) and a Flash- or Pro-class model (heavy), picked from the live model list at build time. Local `multilingual-e5-small` embeddings and the `jina-reranker-v2-base-multilingual` reranker.
 - **Tooling:** Langfuse Cloud free tier for tracing. Web UI is FastAPI plus one `index.html` with Leaflet. Python runs natively on Windows; Postgres (PostGIS + pgvector) runs in docker compose. Bakeries are their own category, not cafés. The "quiet" score is parked.
 
 ## Review lessons
@@ -60,14 +60,15 @@
 - **Harmless noise:** Pyright "import could not be resolved" warnings come from the editor not using the uv venv. Git's LF→CRLF warnings are harmless too.
 - **Commands:** `uv run --quiet pytest -q`, `uv run python -m cityscout.ingest berlin` (~50 s), `... cityscout.evals berlin` (~6 min, mostly rerank; run it in the background). The database must be up: `docker compose up -d`.
 - **Scratch scripts** go in the session's scratchpad or `$TEMP`, never in the repo.
+- **Secrets:** `.env` holds `DATABASE_URL`, `GEMINI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`. It's gitignored; never print or commit the values. `.env.example` lists the names only.
 
 ## Next steps
 
 1. When the user says M3 is done, review the `m3-agent` branch as above. Check in particular:
    - the claim check really compares claims against the record
-   - Claude API usage follows the `claude-api` skill (structured outputs, no forced `tool_choice`, refusal handling)
+   - Gemini usage: structured output with the Pydantic schemas, finish-reason/blocked-response handling, 429 backoff for free-tier limits, model IDs in one config place
    - plan accuracy on the handwritten set, and whether the handwritten expected plans look right
    - no secrets are committed (`.env` is gitignored)
    - cost per query
-2. Write the M4 (Cost) handoff: routing heuristics beyond "escalate on invalid output", the plan cache (key = normalized plan + 15-minute slot), prompt caching (≥ 512-token prefix; verify `cache_read_input_tokens`), and cost and quality before/after on the handwritten set.
+2. Write the M4 (Cost) handoff: routing heuristics beyond "escalate on invalid output", the plan cache (key = normalized plan + 15-minute slot), Gemini implicit prompt caching (stable prefix above the model's minimum size; verify the cached-token count in usage metadata), and cost and quality before/after on the handwritten set.
 3. Then M5: a second city through config only.

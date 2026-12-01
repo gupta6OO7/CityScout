@@ -114,13 +114,14 @@ Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berli
 - The answer is structured output (place IDs + claimed facts). Plain code checks every claim ("open now", "has Wi-Fi") against the record before returning.
 
 ### 6. Model routing
-- **Cheap model** (Claude Haiku 5.5) parses queries and writes simple answers.
-- **Heavy model** (Claude Sonnet 5.5) handles ambiguous or multi-part questions, and anything where the cheap model's output fails validation.
-- One small client wraps both and logs cost per call. (Haiku is very cheap, so report routing savings as a share, not in dollars.)
+- Models come from **Google Gemini** (Gemini API, free tier to start). Exact model IDs are picked from the current model list at build time, not hard-coded from memory.
+- **Cheap model** (a Flash-Lite-class Gemini model) parses queries and writes simple answers.
+- **Heavy model** (a Flash- or Pro-class Gemini model) handles ambiguous or multi-part questions, and anything where the cheap model's output fails validation.
+- One small client wraps both and logs tokens and cost per call (cost at paid-tier prices, even while on the free tier). Free-tier rate limits apply, so evals pace their calls.
 
 ### 7. Caching
 - **Plan cache:** key = normalized query plan + 15-minute time slot. Deterministic, no embedding needed; the slot keeps "open now" correct.
-- **Prompt caching:** the system prompt and tool definitions go first (must be ≥ 512 tokens to cache).
+- **Prompt caching:** the stable system prompt goes first so Gemini's implicit caching can reuse it (it only applies above a model-specific minimum prompt size); verify with the cached-token count in the response's usage metadata.
 
 ### 8. Evals
 - **Generated test set:** pick places with known tags and hours and write queries whose correct answers follow from them. The correct answers are known exactly.
@@ -146,7 +147,7 @@ Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berli
 - LangGraph
 - Postgres with PostGIS, pgvector and full-text search (docker compose): one database for everything
 - `osmium` (pyosmium) for reading OSM, `opening-hours-py` for hours (+ `tzdata` on Windows)
-- Claude Haiku 5.5 / Claude Sonnet 5.5; a local embedding model and cross-encoder (e.g. BGE)
+- Google Gemini via the `google-genai` Python SDK (cheap + heavy model); local `multilingual-e5-small` embeddings and `jina-reranker-v2-base-multilingual` reranker
 - Langfuse Cloud (free tier)
 - Leaflet for the map
 

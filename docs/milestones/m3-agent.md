@@ -9,20 +9,21 @@ Ask a question in plain language on a small map page and get a short, cited answ
 ## Ground rules
 
 - Side project: small and readable. Plain functions, few files, no abstractions "for later". Learning LangGraph is a goal, so use it idiomatically, but don't add nodes we don't need.
-- **Before writing any Claude API code, load the `claude-api` skill** and follow it for SDK usage (Python `anthropic` SDK). Don't write API calls from memory: model IDs, structured outputs and thinking/effort settings changed recently.
+- **LLMs are Google Gemini**, through the official `google-genai` Python SDK (`from google import genai`). Before writing API code, look up the current SDK docs (context7 or the official docs) for structured output with Pydantic schemas, usage metadata and error types; don't write calls from memory, since model names and SDK details change often. List the available models with the API key and pick them there (see step 1).
 - Tests: only for logic that is easy to get wrong (the claim check, "now"/"tonight" → `open_at`). The evals are the real check.
 - Python natively on Windows (uv); Postgres in docker compose. Use the sync LangGraph API (async psycopg on Windows needs a different event loop; not worth it).
-- Secrets in `.env` (gitignored): `ANTHROPIC_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_HOST`. Update `.env.example`. If the Langfuse keys are missing, tracing is off and everything else still works. If the Anthropic key is missing, stop and ask; don't work around it.
+- Secrets are already in `.env` (gitignored): `GEMINI_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL` (the Langfuse project is in the JP region). Check which variable name the installed Langfuse SDK reads for the host (`LANGFUSE_HOST` or `LANGFUSE_BASE_URL`) and map it if needed. Never print or commit the values. If the Langfuse keys don't work, tracing is off and everything else still works. If the Gemini key doesn't work, stop and ask; don't work around it.
+- The Gemini key is on the **free tier**: mind its rate limits (pace eval calls, retry on 429 with backoff) and keep eval runs small.
 - Work on a branch `m3-agent`; commit there. Don't push or merge.
 
 ## What to build
 
 1. **Model client** (one small module):
-   - Cheap model `claude-haiku-5-5`, heavy model `claude-sonnet-5-5`.
-   - Structured outputs via the SDK's parse helper with our Pydantic models. No forced `tool_choice` (it returns 400 on current models).
-   - Low effort for parsing; check `stop_reason` (refusal, max_tokens) before reading output.
-   - Escalation rule (only this one in M3): if the cheap model's output fails validation or it refuses, retry once on the heavy model.
-   - Log per call: model, input/output/cached tokens, cost, latency. Stable system prompt first so prompt caching can kick in later (M4 measures it).
+   - Cheap model: the current Flash-Lite-class Gemini model. Heavy model: the current Flash- or Pro-class model available on the free tier. Pick them from the live model list, put the IDs in one config place, and note the choice in the README.
+   - Structured output with our Pydantic models as the response schema; still validate with Pydantic. Keep thinking off or minimal for parsing if the model allows it.
+   - Check the finish reason (safety block, max tokens) and empty responses before reading output.
+   - Escalation rule (only this one in M3): if the cheap model's output fails validation or is blocked, retry once on the heavy model.
+   - Log per call: model, input/output/cached tokens (from usage metadata), cost at paid-tier prices, latency. Stable system prompt first so implicit caching can kick in later (M4 measures it).
 2. **Query understanding** (`understand` node): question + previous plan (if any) + current local date/time in the city's timezone → a full `QueryPlan`.
    - Extend `soft_kind` to `"name" | "dish" | "vibe"`. `name` and `dish` rank by relevance (today's `"match"`), `vibe` ranks confirmed first. Rerank only for `name`; M2 showed it costs ~1 s and barely helps dishes.
    - Relative times resolve in code where possible ("now", "tonight" → 20:00, "Sunday brunch" → Su 11:00, "lunch" → 12:30); keep the rules few and visible in the prompt.
@@ -40,7 +41,7 @@ Ask a question in plain language on a small map page and get a short, cited answ
 9. **Handwritten eval set** (`evals/handwritten.jsonl`, ~50 items) with the expected `QueryPlan` for each:
    - Mostly English, ~10 German; relative times; areas, stations, Kiez names and streets; at least one ambiguous street and one district/neighborhood clash; dish, name and vibe soft text; ~5 two-turn follow-ups (expected plan after turn 2).
    - Runner (`uv run python -m cityscout.evals_agent`) writes `evals/agent_results.md`: **plan accuracy** per field (where, categories, open_at, must_have, soft, soft_kind) and fully-correct rate; clarify rate where expected; **claim-check pass rate** on first try; zero-result rate; p50/p95 latency; tokens and cost per query; how often escalation happened.
-   - Print the estimated cost before a full run (it should be cents with Haiku).
+   - Print the number of model calls before a full run, and pace them to stay inside the free-tier rate limits.
 
 ## Out of scope
 
