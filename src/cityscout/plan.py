@@ -19,6 +19,7 @@ class Area(BaseModel):
 class Near(BaseModel):
     near: str
     radius_m: int = Field(800, gt=0, le=5000)
+    anchor_id: int | None = None   # set when the user picked one of several same-name anchors
 
 
 class OpenAt(BaseModel):
@@ -44,10 +45,10 @@ class QueryPlan(BaseModel):
     open_at: OpenAt | None = None
     must_have: list[Literal["wifi", "outdoor_seating", "vegan", "vegetarian", "wheelchair"]] = []
     soft: str | None = None
-    # 'match': soft text names a dish, cuisine or place -> rank by text relevance first, confirmed
-    #          hours/attributes only break ties (shown as labels).
+    # 'name' / 'dish': soft text names a place or a dish/cuisine -> rank by text relevance first,
+    #          confirmed hours/attributes only break ties (shown as labels). Only 'name' is reranked.
     # 'vibe':  soft text is a mood ('quiet', 'cozy') that OSM can barely match -> confirmed facts first.
-    soft_kind: Literal["match", "vibe"] = "match"
+    soft_kind: Literal["name", "dish", "vibe"] = "dish"
 
 
 @dataclass
@@ -82,6 +83,11 @@ def resolve_where(conn, city, where):
             raise LookupError(f"unknown area {where.area!r}")
         return Where("area", row[0], f"{row[1]} ({'neighborhood' if row[2] == 10 else 'district'})")
 
+    if where.anchor_id is not None:
+        row = conn.execute("SELECT id, kind, display_name FROM anchors WHERE id = %s AND city = %s",
+                           (where.anchor_id, city)).fetchone()
+        if row:
+            return Where("near", row[0], f"{row[2]} ({row[1]})", where.radius_m)
     norm = norm_name(where.near)
     rows = conn.execute(
         """SELECT a.id, a.kind, a.display_name, a.cluster, ar.name

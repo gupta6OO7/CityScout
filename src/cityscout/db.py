@@ -13,10 +13,13 @@ ROOT = Path(__file__).resolve().parents[2]
 SCHEMA = Path(__file__).with_name("schema.sql")
 
 
-def connect():
+def dsn():
     load_dotenv(ROOT / ".env")
-    url = os.environ.get("DATABASE_URL", "postgresql://cityscout:cityscout@localhost:5433/cityscout")
-    return psycopg.connect(url)
+    return os.environ.get("DATABASE_URL", "postgresql://cityscout:cityscout@localhost:5433/cityscout")
+
+
+def connect():
+    return psycopg.connect(dsn())
 
 
 def load_city(slug):

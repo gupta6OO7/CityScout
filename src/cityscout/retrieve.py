@@ -4,7 +4,7 @@
    excluded; unknown is allowed but ranks lower (tier 2).
 2. If the plan has soft text, score candidates by stage: keyword (ts_rank), vector (cosine),
    hybrid (RRF of both), rerank (cross-encoder over the hybrid top 30).
-3. Order: for soft_kind 'match', score then tier; for 'vibe' or no soft text, tier first.
+3. Order: for soft_kind 'name'/'dish', score then tier; for 'vibe' or no soft text, tier first.
    Ties break on distance (near) / name (area).
 """
 import re
@@ -136,7 +136,7 @@ def retrieve(conn, city, plan, k=10, stage="hybrid"):
             scores = vector_scores(conn, ids, soft)
         else:
             scores = rrf([_ranked(keyword_scores(conn, ids, soft)), _ranked(vector_scores(conn, ids, soft))])
-        if plan.soft_kind == "match":
+        if plan.soft_kind in ("name", "dish"):
             def key(p): return (-scores.get(p, 0.0), info[p][3], tiebreak(p))
         else:
             def key(p): return (info[p][3], -scores.get(p, 0.0), tiebreak(p))

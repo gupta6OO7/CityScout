@@ -61,3 +61,6 @@ ALTER TABLE places ADD COLUMN IF NOT EXISTS doc_tsv    tsvector;
 ALTER TABLE places ADD COLUMN IF NOT EXISTS embedding  vector(384);
 ALTER TABLE places ADD COLUMN IF NOT EXISTS embed_hash text;   -- sha1(model + doc) the embedding was made from
 CREATE INDEX IF NOT EXISTS places_doc_tsv_idx ON places USING gin (doc_tsv);
+
+-- Agent (M3): fuzzy suggestions when a place name is unknown.
+CREATE EXTENSION IF NOT EXISTS pg_trgm;

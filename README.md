@@ -35,6 +35,21 @@ uv run python -m cityscout.evals berlin      # writes evals/results.md and evals
 - On the first run, fastembed downloads the models into `%TEMP%\fastembed_cache` (~1.6 GB). Set `FASTEMBED_CACHE_PATH` to keep them somewhere else.
 - Results: [evals/results.md](evals/results.md), examples: [evals/examples.md](evals/examples.md).
 
+## Run the agent (milestone 3)
+
+Needs `GEMINI_API_KEY` in `.env`; `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` and `LANGFUSE_BASE_URL` turn on tracing (without them it's off and everything else works).
+
+```powershell
+uv run python -m cityscout.web            # map page on http://127.0.0.1:8000
+uv run python -m cityscout.evals_agent    # writes evals/agent_results.md (~130 paced calls, ~12 min)
+```
+
+- `src/cityscout/agent.py` is a LangGraph flow: `understand` (question + previous plan + local time → `QueryPlan`) → `retrieve` (hybrid; rerank only for `soft_kind="name"`) → `answer`. When a place name is ambiguous (8 Hauptstraßen) or unknown, `retrieve` routes to `clarify`, which pauses with `interrupt` and offers the candidates; the next message on the thread resumes it. State is checkpointed in Postgres (`PostgresSaver`, same database), keyed by thread id, so follow-ups ("something closer?") edit the previous plan, even after a restart.
+- Relative times are resolved in code: the model returns a day (`today`, `tomorrow`, `Mo`…) and a time (`now`, `HH:MM` or `breakfast`/`brunch`/`lunch`/`afternoon`/`dinner`/`tonight`/`late`).
+- The answer is structured output (place id, sentence, claimed facts). `claim_check` compares every claim with the record; on failure the model retries once with the errors, then a template answer is used. The confirmed counts ("Wi-Fi confirmed for 2 of 6"), stale-hours flags and the district/neighborhood note are written by code.
+- Models (`src/cityscout/llm.py`), picked from the live model list on 2026-12-02: cheap **gemini-3.5-flash-lite** (thinking minimal) for everything; heavy **gemini-3.8-flash** (thinking low) only when the cheap model's output is blocked or invalid. Each call logs tokens, cost at paid-tier prices ($0.30/$2.50 and $0.75/$3.75 per 1M in/out) and latency, and is a Langfuse generation inside one trace per question.
+- `uv run python -m cityscout.agent` is a small console chat on one thread. Results: [evals/agent_results.md](evals/agent_results.md).
+
 ## Adding a city
 
 Copy `cities/berlin.toml`, then set the extract URL, the city's boundary relation id, timezone, country code, center, a holiday-free reference Monday and the admin levels. Nothing in the code is Berlin-specific.
