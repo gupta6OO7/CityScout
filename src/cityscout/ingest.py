@@ -21,10 +21,11 @@ from . import hours, normalize as nz
 from .db import ROOT, apply_schema, connect, load_city
 
 ROAD = {"motorway", "trunk", "primary", "secondary", "tertiary", "unclassified", "residential",
-        "living_street", "pedestrian", "service", "motorway_link", "trunk_link", "primary_link",
-        "secondary_link", "tertiary_link"}
+        "living_street", "pedestrian", "motorway_link", "trunk_link", "primary_link",
+        "secondary_link", "tertiary_link"}   # no 'service': mostly allotment paths and driveways
 STATION_MERGE_M = 500   # same-name stations closer than this become one anchor
 STREET_GAP_M = 400      # same-name street ways closer than this belong to one cluster
+STREET_MIN_M = 100      # shorter street clusters are stubs, not useful anchors
 
 PLACE_COLS = ["osm_type", "osm_id", "name", "category", "address", "cuisine", "wifi", "outdoor_seating",
               "vegan", "vegetarian", "wheelchair", "opening_hours", "open_bits", "hours_state",
@@ -214,7 +215,8 @@ def load(conn, cfg, r):
                         CASE kind WHEN 'station' THEN {gap['station']} WHEN 'street' THEN {gap['street']} ELSE 0 END,
                         1) OVER (PARTITION BY kind, norm) AS cid
               FROM stage_anchors) c
-        GROUP BY kind, norm, cid""", (city,))
+        GROUP BY kind, norm, cid
+        HAVING kind <> 'street' OR sum(ST_Length(geom::geography)) >= {STREET_MIN_M}""", (city,))
     cur.execute("SELECT kind, count(*) FROM anchors WHERE city = %s GROUP BY kind ORDER BY kind", (city,))
     anchors = dict(cur.fetchall())
     cur.execute("SELECT level, count(*) FROM areas WHERE city = %s GROUP BY level ORDER BY level", (city,))

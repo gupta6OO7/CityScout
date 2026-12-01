@@ -1,6 +1,6 @@
 # Berlin coverage
 
-Generated 2026-12-01 by `uv run python -m cityscout.report berlin`. 13,986 places. Percentages are of all places unless stated otherwise.
+Generated 2026-12-02 by `uv run python -m cityscout.report berlin`. 13,986 places. Percentages are of all places unless stated otherwise.
 
 ## Places by category
 
@@ -36,9 +36,9 @@ Generated 2026-12-01 by `uv run python -m cityscout.report berlin`. 13,986 place
 | cuisine | 7,130 |  | 51 |
 | wifi | 702 | 321 | 7.3 |
 | wheelchair | 3,477 | 3,164 | 47.5 |
-| vegan | 1,938 | 435 | 17 |
-| outdoor_seating | 7,193 | 1,224 | 60.2 |
 | vegetarian | 3,343 | 135 | 24.9 |
+| outdoor_seating | 7,193 | 1,224 | 60.2 |
+| vegan | 1,938 | 435 | 17 |
 
 Wi-Fi among cafés: 443 of 2620 (16.9%) tagged.
 
@@ -68,24 +68,24 @@ Top cuisines:
 |---|---|---|---|
 | anchor | kiez | 611 | 561 |
 | anchor | station | 397 | 395 |
-| anchor | street | 11,496 | 10,143 |
+| anchor | street | 9,399 | 8,469 |
 | area | district (level 9) | 12 | 12 |
 | area | neighborhood (level 10) | 97 | 97 |
 
 Names at both district and neighborhood level: Lichtenberg, Mitte, Neukölln, Pankow, Reinickendorf, Spandau.
 
-Street names with more than one cluster: 754 of 10143. Most clusters:
+Street names with more than one cluster: 569 of 8469. Most clusters:
 
 | street | clusters |
 |---|---|
-| hauptweg | 25 |
-| rosenweg | 16 |
-| wiesenweg | 15 |
-| grenzweg | 12 |
-| waldstrasse | 12 |
-| berliner strasse | 11 |
-| lindenstrasse | 11 |
-| schwarzer weg | 11 |
+| lindenstrasse | 10 |
+| waldstrasse | 10 |
+| berliner strasse | 9 |
+| charlottenstrasse | 9 |
+| parkstrasse | 9 |
+| gartenstrasse | 8 |
+| goethestrasse | 8 |
+| hauptstrasse | 8 |
 
 ## Freshness
 
@@ -169,13 +169,11 @@ ORDER BY a.cluster;
 
 | cluster | length_m | neighborhood |
 |---|---|---|
-| 1 | 5,765 | Rummelsburg |
-| 2 | 5,662 | Blankenfelde |
-| 3 | 5,376 | Schöneberg |
-| 4 | 3,695 | Rosenthal |
+| 1 | 5,376 | Schöneberg |
+| 2 | 4,988 | Rummelsburg |
+| 3 | 3,558 | Blankenfelde |
+| 4 | 3,158 | Rosenthal |
 | 5 | 1,741 | Französisch Buchholz |
 | 6 | 1,283 | Alt-Hohenschönhausen |
 | 7 | 700 | Staaken |
-| 8 | 698 | Heinersdorf |
-| 9 | 64 | Blankenfelde |
-| 10 | 8 | Mariendorf |
+| 8 | 127 | Heinersdorf |
