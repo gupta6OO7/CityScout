@@ -17,9 +17,10 @@ EVALS = db.ROOT / "evals"
 K = 10
 
 
-def ndcg(ranked, rel, k=K):
-    dcg = sum(1 / math.log2(i + 2) for i, pid in enumerate(ranked[:k]) if pid in rel)
-    ideal = sum(1 / math.log2(i + 2) for i in range(min(k, len(rel))))
+def ndcg(ranked, gain, k=K):
+    """gain: {place id: relevance grade}; missing = 0."""
+    dcg = sum(gain.get(pid, 0) / math.log2(i + 2) for i, pid in enumerate(ranked[:k]))
+    ideal = sum(g / math.log2(i + 2) for i, g in enumerate(sorted(gain.values(), reverse=True)[:k]))
     return dcg / ideal
 
 
@@ -28,7 +29,10 @@ def score(item, ranked):
     if item["kind"] == "filters":
         return {"zero": not ranked, "correct": sum(p in rel for p in ranked) / len(ranked) if ranked else None}
     if item["kind"] == "cuisine":
-        return {"recall": len(rel & set(ranked[:K])) / min(K, len(rel)), "ndcg": ndcg(ranked, rel)}
+        # Graded: the cuisine with every filter confirmed = 2, the cuisine with something unknown = 1.
+        conf = set(item["confirmed"])
+        gain = {p: 2 if p in conf else 1 for p in rel}
+        return {"recall": len(rel & set(ranked[:K])) / min(K, len(rel)), "ndcg": ndcg(ranked, gain)}
     rank = next((i for i, p in enumerate(ranked, 1) if p in rel), None)
     return {"hit1": rank == 1, "mrr": 1 / rank if rank else 0.0}
 
@@ -143,6 +147,7 @@ def pick_examples(out, items):
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     slug = sys.argv[1] if len(sys.argv) > 1 else "berlin"
     items = [json.loads(line) for line in (EVALS / "generated.jsonl").read_text(encoding="utf-8").splitlines()]
     assert [it["id"] for it in items] == list(range(len(items)))

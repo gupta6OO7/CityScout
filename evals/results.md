@@ -4,10 +4,10 @@
 
 | stage | filters: correct@10 | filters: zero-result | cuisine: recall@10 | cuisine: nDCG@10 | name: hit@1 | name: MRR | p50 ms | p95 ms |
 |---|---|---|---|---|---|---|---|---|
-| keyword | 0.777 | 0.0% | 0.510 | 0.460 | 0.480 | 0.517 | 2 | 57 |
-| vector | 0.777 | 0.0% | 0.725 | 0.658 | 0.820 | 0.842 | 21 | 274 |
-| hybrid | 0.777 | 0.0% | 0.749 | 0.691 | 0.800 | 0.859 | 30 | 348 |
-| rerank | 0.777 | 0.0% | 0.763 | 0.693 | 0.980 | 0.987 | 1025 | 1297 |
+| keyword | 0.777 | 0.0% | 0.451 | 0.424 | 0.520 | 0.573 | 3 | 56 |
+| vector | 0.777 | 0.0% | 0.651 | 0.546 | 0.880 | 0.923 | 19 | 264 |
+| hybrid | 0.777 | 0.0% | 0.670 | 0.581 | 0.940 | 0.957 | 27 | 332 |
+| rerank | 0.777 | 0.0% | 0.667 | 0.620 | 0.980 | 0.990 | 994 | 1250 |
 
 ## Breakdown
 
@@ -15,18 +15,19 @@ Filters: the best possible correct@10 is 0.777: in 82% of queries fewer than 10 
 
 | stage | recall@10: tag word | English dish | German word | name hit@1: partial | typo |
 |---|---|---|---|---|---|
-| keyword | 0.899 | 0.337 | 0.283 | 1.000 | 0.316 |
-| vector | 0.916 | 0.515 | 0.741 | 1.000 | 0.763 |
-| hybrid | 0.946 | 0.547 | 0.751 | 1.000 | 0.737 |
-| rerank | 0.964 | 0.517 | 0.806 | 1.000 | 0.974 |
+| keyword | 0.840 | 0.221 | 0.279 | 1.000 | 0.351 |
+| vector | 0.855 | 0.437 | 0.656 | 1.000 | 0.838 |
+| hybrid | 0.884 | 0.465 | 0.656 | 1.000 | 0.919 |
+| rerank | 0.877 | 0.435 | 0.686 | 0.923 | 1.000 |
 
 ## Notes
 
 Handwritten; `cityscout.evals` keeps this section when it rewrites the tables above.
 
-- **Filters** are the same in every stage (no soft text, so no scoring). Nothing returns zero results, because unknown hours and attributes are allowed. correct@10 sits at its ceiling: every tier-1 place is relevant, and the rest of the top 10 is tier 2 only because the data has fewer than 10 confirmed matches. Relevance is computed in Python separately from `retrieve()`'s SQL, so this also checks the plumbing.
-- **Keyword** finds the tag word (0.90) but not dishes or German words, because those words don't appear in the ~55-character place document ("döner" ≠ `kebab`). On names it handles partial names but not typos.
-- **Vector** (multilingual-e5-small) adds the most: German words go from 0.28 to 0.74 and name typos from 0.32 to 0.76. English dish names stay weak (0.52); "tonkotsu", "injera" or "bibimbap" don't map to the cuisine tag in a 384-dim model.
-- **Hybrid** (RRF) is a small gain on cuisine: recall 0.75 vs 0.73, nDCG 0.69 vs 0.66. On names it's about even with vector: hit@1 is lower and MRR higher.
-- **Rerank** (jina-reranker-v2-base-multilingual on the hybrid top 30) fixes names (hit@1 0.80 → 0.98) and helps a little on cuisine, mostly German words. It doesn't help English dishes, and it costs ~1 s per query on CPU, against ~30 ms for hybrid. For M3: rerank when the soft text looks like a name, and maybe skip it for plain cuisine words.
-- Ranking is tier first, so with `open_at` set, a relevant place with unknown hours ranks below confirmed-open places that don't match. Cuisine relevance therefore counts confirmed values only.
+- **Ranking:** cuisine and name queries use `soft_kind="match"`: text relevance first, confirmed hours/attributes only break ties (they show as labels). `soft_kind="vibe"` and filter-only queries rank confirmed places first.
+- **Cuisine relevance** = has the cuisine and isn't excluded (closed / tagged no). For nDCG, a match with every filter confirmed counts 2, one with unknown hours or attributes counts 1. 30% of cuisine queries carry a required attribute. These numbers are lower than the first M2 run because the relevant sets are larger and harder; the two runs aren't comparable.
+- **Filters** are the same in every stage (no soft text, so no scoring). Nothing returns zero results, because unknown hours and attributes are allowed. correct@10 sits at its ceiling: every tier-1 place is relevant; the rest of the top 10 is tier 2 because the data has fewer than 10 confirmed matches.
+- **Keyword** finds the tag word but not dishes or German words, which don't appear in the short place document ("döner" ≠ `kebab`). It handles partial names but not typos.
+- **Vector** (multilingual-e5-small) adds the most: German words 0.28 → 0.66, name typos 0.35 → 0.84. English dish names stay weak ("tonkotsu", "injera", "bibimbap" don't map to the cuisine tag).
+- **Hybrid** (RRF) is the best value: small gains over vector on every column at ~30 ms.
+- **Rerank** (jina-reranker-v2-base-multilingual on the hybrid top 30) improves nDCG (0.58 → 0.62) and fixes typos (1.00), but costs ~1 s per query on CPU and slightly hurts partial names. For M3: rerank only when it pays off (names), not for plain cuisine words.

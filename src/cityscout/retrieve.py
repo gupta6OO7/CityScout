@@ -4,7 +4,8 @@
    excluded; unknown is allowed but ranks lower (tier 2).
 2. If the plan has soft text, score candidates by stage: keyword (ts_rank), vector (cosine),
    hybrid (RRF of both), rerank (cross-encoder over the hybrid top 30).
-3. Order: tier, then score, then distance (near) / name (area).
+3. Order: for soft_kind 'match', score then tier; for 'vibe' or no soft text, tier first.
+   Ties break on distance (near) / name (area).
 """
 import re
 from dataclasses import dataclass
@@ -48,8 +49,10 @@ def candidates(conn, city, where: Where, plan):
         geo = "ST_Covers((SELECT geom FROM areas WHERE id = %(gid)s), p.geom)"
         dist = "NULL::float"
     else:
-        # Cheap degree box first so the gist index is used, then the exact metric test.
-        geo = ("p.geom && ST_Expand((SELECT geom FROM anchors WHERE id = %(gid)s), %(r)s / 60000.0) "
+        # Cheap degree box first so the gist index is used, then the exact metric test. A degree of
+        # longitude shrinks with latitude, so the box is sized for the east-west direction.
+        geo = ("p.geom && ST_Expand((SELECT geom FROM anchors WHERE id = %(gid)s), %(r)s / "
+               "(111000.0 * cos(radians((SELECT ST_Y(ST_Centroid(geom)) FROM anchors WHERE id = %(gid)s))))) "
                "AND ST_DWithin(p.geom::geography, (SELECT geom FROM anchors WHERE id = %(gid)s)::geography, %(r)s)")
         dist = "ST_Distance(p.geom::geography, (SELECT geom FROM anchors WHERE id = %(gid)s)::geography)"
     conds = ["p.city = %(city)s", geo]
@@ -133,12 +136,16 @@ def retrieve(conn, city, plan, k=10, stage="hybrid"):
             scores = vector_scores(conn, ids, soft)
         else:
             scores = rrf([_ranked(keyword_scores(conn, ids, soft)), _ranked(vector_scores(conn, ids, soft))])
-        order = sorted(ids, key=lambda p: (info[p][3], -scores.get(p, 0.0), tiebreak(p)))
+        if plan.soft_kind == "match":
+            def key(p): return (-scores.get(p, 0.0), info[p][3], tiebreak(p))
+        else:
+            def key(p): return (info[p][3], -scores.get(p, 0.0), tiebreak(p))
+        order = sorted(ids, key=key)
         if stage == "rerank":
             head, tail = order[:RERANK_TOP], order[RERANK_TOP:]
             rs = list(embed.reranker().rerank(soft, [info[p][1] for p in head]))
             scores = dict(zip(head, rs))
-            order = sorted(head, key=lambda p: (info[p][3], -scores[p], tiebreak(p))) + tail
+            order = sorted(head, key=key) + tail
 
     return [Hit(p, info[p][0], float(scores.get(p, 0.0)), info[p][3], info[p][4],
                 round(info[p][2]) if info[p][2] is not None else None) for p in order[:k]]

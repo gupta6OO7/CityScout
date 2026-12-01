@@ -44,6 +44,10 @@ class QueryPlan(BaseModel):
     open_at: OpenAt | None = None
     must_have: list[Literal["wifi", "outdoor_seating", "vegan", "vegetarian", "wheelchair"]] = []
     soft: str | None = None
+    # 'match': soft text names a dish, cuisine or place -> rank by text relevance first, confirmed
+    #          hours/attributes only break ties (shown as labels).
+    # 'vibe':  soft text is a mood ('quiet', 'cozy') that OSM can barely match -> confirmed facts first.
+    soft_kind: Literal["match", "vibe"] = "match"
 
 
 @dataclass

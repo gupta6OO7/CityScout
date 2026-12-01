@@ -178,11 +178,16 @@ def generate(conn, city):
             plan["categories"] = ["restaurant", "fast_food"] if target not in ("cake", "ice_cream", "bubble_tea") else ["cafe", "ice_cream", "bakery"]
         if rng.random() < 0.3:
             plan["open_at"] = random_time(rng, "restaurant")
+        if rng.random() < 0.3:
+            plan["must_have"] = [rng.choice(ATTRS)]
         cands = [pid for pid in pool if passes(places[pid], plan, False)]
-        rel = [pid for pid in cands if places[pid]["cuisine"] & tags and passes(places[pid], plan, True)]
+        # Relevant = has the cuisine and isn't excluded; 'confirmed' = also every filter known yes.
+        rel = [pid for pid in cands if places[pid]["cuisine"] & tags]
+        conf = [pid for pid in rel if passes(places[pid], plan, True)]
         tries += 1
         if rel and len(cands) >= 20 and len(cands) >= 3 * len(rel):   # ranking must matter
-            items.append({"kind": "cuisine", "target": target, "plan": plan, "relevant": sorted(rel)})
+            items.append({"kind": "cuisine", "target": target, "plan": plan, "relevant": sorted(rel),
+                          "confirmed": sorted(conf)})
         if tries > 200_000:
             raise RuntimeError("cannot generate cuisine queries")
 
