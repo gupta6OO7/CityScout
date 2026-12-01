@@ -95,7 +95,7 @@ Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berli
 - "Open on Sunday at 10:30?" is a single bit check, in the city's timezone.
 
 ### 3. Query understanding
-- The cheap model turns the question into a typed query plan: where (area or near-anchor), category, time, required attributes, free "vibe" text.
+- The cheap model turns the question into a typed query plan: where (area or near-anchor), category, time, required attributes, free "soft" text and its kind: `name` or `dish` (rank by text relevance first) or `vibe` (rank confirmed facts first).
 - The plan is validated with Pydantic. If invalid, the query escalates to the heavy model.
 - If an anchor is ambiguous (a street name with several clusters), the agent asks the user before searching. A station beats a street with the same name.
 - A name that is both a district and a neighborhood (Neukölln, Mitte, Pankow…) defaults to the neighborhood; the answer mentions the district.
@@ -105,7 +105,7 @@ Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berli
 - **Opening hours:** places closed at the requested time are excluded; places with unknown hours rank after the confirmed open ones.
 - **Required attributes:** places tagged yes rank first, unknown come after, no is excluded. The answer says how many are confirmed (Wi-Fi is tagged on only 7.5% of places, so a strict filter would return almost nothing).
 - **Hybrid search:** Postgres full-text search plus pgvector similarity, merged with reciprocal rank fusion (RRF).
-- **Rerank:** a cross-encoder reorders the top ~30.
+- **Rerank:** a cross-encoder reorders the top ~30, only for name searches (it costs ~1 s on CPU and barely helps dishes; see `evals/results.md`).
 - Known weakness: the median place document is ~87 characters (name, category, tags). Vector search should help with fuzzy cuisine terms ("ramen", "brunch") but not with "quiet" or "cozy". Keep it as an eval row.
 
 ### 5. Agent (LangGraph)
