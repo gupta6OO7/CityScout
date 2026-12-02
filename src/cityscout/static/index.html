@@ -2,88 +2,295 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CityScout</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>CityScout · Berlin</title>
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; display: grid; grid-template-columns: minmax(320px, 440px) 1fr; height: 100vh; }
-  #side { display: flex; flex-direction: column; border-right: 1px solid #ddd; min-height: 0; }
-  #log { flex: 1; overflow-y: auto; padding: 12px; }
-  .msg { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; }
-  .user { background: #e8f0fe; margin-left: 40px; }
-  .bot { background: #f4f4f4; }
-  .bot ul { padding-left: 18px; margin: 6px 0; }
-  .opts button { display: block; margin: 6px 0 0; padding: 6px 10px; cursor: pointer; text-align: left; }
-  form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid #ddd; }
-  input { flex: 1; padding: 8px; font: inherit; }
-  #map { height: 100vh; }
-  .new { font-size: 12px; padding: 6px 12px; color: #555; }
+  :root {
+    --bg: #f7f5f0; --panel: #fffdf9; --ink: #1d1b18; --muted: #6f6a61; --faint: #a39d92;
+    --line: #e7e2d8; --soft: #f0ece4; --accent: #c2410c; --accent-ink: #fff; --accent-soft: #fbe9df;
+    --user: #1d1b18; --user-ink: #fbfaf7; --ok: #2f6b3f; --ok-bg: #e5f0e4; --warn: #8a5a0b; --warn-bg: #f8eed7;
+    --err: #9f2a1f; --err-bg: #fbe6e2; --shadow: 0 1px 2px rgba(40,30,20,.06), 0 8px 24px rgba(40,30,20,.08);
+    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #131211; --panel: #1b1a18; --ink: #ece8e1; --muted: #a29c92; --faint: #6e695f;
+      --line: #2e2b27; --soft: #24221f; --accent: #f08a4b; --accent-ink: #1b1a18; --accent-soft: #3a261a;
+      --user: #ece8e1; --user-ink: #1b1a18; --ok: #9fd3a8; --ok-bg: #1f2e22; --warn: #e8c071; --warn-bg: #33291a;
+      --err: #f2a196; --err-bg: #3a1f1b; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+         -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: minmax(340px, 460px) 1fr; height: 100dvh; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+
+  /* ---------- side panel */
+  #side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); position: relative; z-index: 2; }
+  header { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
+  .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
+  .brand { font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: -.01em; }
+  .brand small { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 6px; letter-spacing: .04em; text-transform: uppercase; }
+  #reset { margin-left: auto; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--muted); cursor: pointer; }
+  #reset:hover { color: var(--ink); border-color: var(--faint); }
+
+  #log { flex: 1; overflow-y: auto; padding: 20px 20px 8px; scroll-behavior: smooth; }
+  .msg { margin: 0 0 16px; animation: rise .25s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
+  .user { display: flex; justify-content: flex-end; }
+  .user span { background: var(--user); color: var(--user-ink); padding: 9px 14px; border-radius: 18px 18px 4px 18px; max-width: 85%; }
+  .bot p { margin: 0 0 10px; }
+  .bot p:last-child { margin-bottom: 0; }
+  .bot .note { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
+  .notice { background: var(--soft); border-radius: 14px; padding: 12px 14px; color: var(--muted); display: flex; gap: 10px; align-items: flex-start; }
+  .notice.err { background: var(--err-bg); color: var(--err); }
+  .notice svg { flex: none; margin-top: 2px; }
+
+  /* answer list: one card per place, numbered like its marker */
+  .places { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
+  .place { display: grid; grid-template-columns: 26px 1fr; gap: 0 12px; padding: 12px 14px 12px 12px; border: 1px solid var(--line); border-radius: 14px;
+           background: var(--panel); transition: border-color .15s, box-shadow .15s, transform .15s; }
+  .live .place { cursor: pointer; }
+  .live .place:hover, .place.on { border-color: var(--accent); box-shadow: var(--shadow); }
+  .num { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600;
+         display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+  .live .num { background: var(--accent); color: var(--accent-ink); }
+  .pname { font-weight: 600; letter-spacing: -.005em; }
+  .meta { font-size: 13px; color: var(--muted); margin-left: 4px; }
+  .sent { grid-column: 2; margin-top: 2px; color: var(--ink); opacity: .88; }
+  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
+  .tag { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); white-space: nowrap; }
+  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+
+  /* clarify options */
+  .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .opts button, .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 14px; cursor: pointer; text-align: left;
+                        transition: background .15s, border-color .15s; }
+  .opts button:hover, .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
+  .opts.used button { opacity: .45; pointer-events: none; }
+  .opts.used button.picked { opacity: 1; border-color: var(--accent); background: var(--accent-soft); }
+
+  /* empty state */
+  #empty { padding: 28px 4px 0; }
+  #empty h1 { font-family: var(--serif); font-weight: 500; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 10px; }
+  #empty h1 em { color: var(--accent); }
+  #empty p { color: var(--muted); margin: 0 0 22px; max-width: 34ch; }
+  #empty .label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin-bottom: 10px; }
+  #empty .chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+
+  /* loading */
+  .typing { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; background: var(--soft); padding: 10px 14px; border-radius: 18px 18px 18px 4px; }
+  .dots { display: inline-flex; gap: 4px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: blink 1.2s infinite; }
+  .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
+  @keyframes blink { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+
+  /* composer */
+  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); }
+  .box { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 5px 5px 5px 18px; transition: border-color .15s, box-shadow .15s; }
+  .box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+  #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 8px 0; outline: none; }
+  #q::placeholder { color: var(--faint); }
+  #go { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; transition: opacity .15s; }
+  #go:disabled { opacity: .35; cursor: default; }
+  .fine { font-size: 11.5px; color: var(--faint); text-align: center; margin-top: 8px; }
+
+  /* ---------- map */
+  #map { height: 100%; background: var(--bg); }
+  .leaflet-container { font: inherit; }
+  .leaflet-tile-pane { filter: saturate(.55) sepia(.12) contrast(.96) brightness(1.02); }
+  @media (prefers-color-scheme: dark) {
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.35) brightness(.82) contrast(.92); }
+  }
+  .pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); background: var(--accent); border: 2px solid var(--panel);
+         box-shadow: 0 2px 6px rgba(0,0,0,.3); display: grid; place-items: center; transition: transform .15s; }
+  .pin b { transform: rotate(45deg); color: var(--accent-ink); font-size: 13px; }
+  .pin.on { transform: rotate(-45deg) scale(1.25); background: var(--ink); }
+  .pin.on b { color: var(--panel); }
+  .leaflet-marker-icon.on-top { z-index: 10000 !important; }
+  .leaflet-popup-content-wrapper { background: var(--panel); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); }
+  .leaflet-popup-tip { background: var(--panel); }
+  .leaflet-popup-content { margin: 14px 16px; line-height: 1.45; min-width: 180px; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--faint); }
+  .pop-name { font-weight: 600; font-size: 15px; }
+  .pop-cat { font-size: 12px; color: var(--muted); text-transform: capitalize; }
+  .pop-addr { font-size: 13px; margin-top: 6px; }
+  .leaflet-touch .leaflet-bar { border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 10px; overflow: hidden; }
+  .leaflet-bar a { background: var(--panel); color: var(--ink); border-color: var(--line) !important; }
+  .leaflet-bar a:hover { background: var(--soft); }
+  .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 80%, transparent) !important; color: var(--muted); }
+  .leaflet-control-attribution a { color: var(--muted); }
+
+  /* ---------- phone: map on top, chat below */
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: 38dvh 1fr; }
+    #map { grid-row: 1; }
+    .leaflet-bottom { bottom: 18px; }   /* clear the panel's rounded top */
+    #side { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; margin-top: -18px; box-shadow: 0 -6px 20px rgba(0,0,0,.08); }
+    header { padding: 12px 16px; }
+    #log { padding: 16px 16px 4px; }
+    #empty { padding-top: 8px; }
+    #empty h1 { font-size: 25px; }
+    #empty p { margin-bottom: 16px; }
+    .fine { display: none; }
+  }
 </style>
 </head>
 <body>
-<div id="side">
-  <div class="new">CityScout · Berlin · <a href="#" id="reset">new conversation</a></div>
-  <div id="log"></div>
-  <form id="f"><input id="q" placeholder="Quiet café open now in Kreuzberg with Wi-Fi" autocomplete="off"><button>Ask</button></form>
-</div>
+<aside id="side">
+  <header>
+    <div class="logo" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
+    </div>
+    <div class="brand">CityScout<small>Berlin</small></div>
+    <button id="reset" type="button">New chat</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <form id="f">
+    <div class="box">
+      <input id="q" placeholder="Ask for a place to eat or drink…" autocomplete="off" aria-label="Your question">
+      <button id="go" aria-label="Ask" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </button>
+    </div>
+    <div class="fine">Answers are checked against OpenStreetMap data.</div>
+  </form>
+</aside>
 <div id="map"></div>
+
+<template id="empty-tpl">
+  <div id="empty">
+    <h1>Where to next,<br><em>Berlin?</em></h1>
+    <p>Ask in plain words. Every claim is checked against OpenStreetMap, and anything it can't confirm is marked.</p>
+    <div class="label">Try</div>
+    <div class="chips">
+      <button class="chip">Quiet café open now in Kreuzberg with Wi-Fi</button>
+      <button class="chip">Vegan dinner near Kottbusser Tor, open Wednesday 20:00</button>
+      <button class="chip">A cosy bar with outdoor seating in Neukölln</button>
+    </div>
+  </div>
+</template>
+
 <script>
-const map = L.map("map").setView([52.52, 13.405], 12);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+const map = L.map("map", {zoomControl: false}).setView([52.5, 13.41], 12);
+L.control.zoom({position: "bottomright"}).addTo(map);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {   // muted by CSS, inverted in dark mode
   maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
-const markers = L.layerGroup().addTo(map);
-let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
-const log = document.getElementById("log"), q = document.getElementById("q");
 
-function esc(s) { return s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
-function md(s) {   // the little markdown the agent writes: **bold**, _italic_, "- " lists
-  const lines = esc(s).split("\n").map(l => l
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_\((.+?)\)_/g, "$1<i>($2)</i>"));
-  let html = "", inList = false;
-  for (const l of lines) {
-    if (l.startsWith("- ")) { if (!inList) { html += "<ul>"; inList = true; } html += "<li>" + l.slice(2) + "</li>"; }
-    else { if (inList) { html += "</ul>"; inList = false; } if (l) html += "<p>" + l + "</p>"; }
-  }
-  return html + (inList ? "</ul>" : "");
+const pins = L.layerGroup().addTo(map);
+let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
+let busy = false, markers = [];
+const $ = id => document.getElementById(id), log = $("log"), q = $("q"), go = $("go");
+const ICON_INFO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function inline(s) { return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;])/g, "$1<i>$2</i>"); }
+const isWarn = t => /not confirmed|unknown|last checked|closed|no /i.test(t);
+const tags = list => list.length ? `<div class="tags">${list.map(t => `<span class="tag${isWarn(t) ? " warn" : ""}">${esc(t)}</span>`).join("")}</div>` : "";
+
+// One answer line: "**Name** (address, 350 m) — sentence _(label, label)_"
+function placeItem(line, i) {
+  const m = line.match(/^\*\*(.+?)\*\*(?:\s*\(([^)]*)\))?(?:\s*—\s*(.*?))?(?:\s*_\((.+)\)_)?\s*$/);
+  if (!m) return `<li class="place"><span class="num">${i + 1}</span><div>${inline(esc(line))}</div></li>`;
+  const [, name, meta, sent, labels] = m;
+  return `<li class="place" data-i="${i}"><span class="num">${i + 1}</span>
+    <div><span class="pname">${esc(name)}</span>${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</div>
+    ${sent ? `<div class="sent">${inline(esc(sent))}</div>` : ""}${tags(labels ? labels.split(/,\s*/) : [])}</li>`;
 }
+function render(text) {
+  let html = "", items = [], after = false;
+  const flush = () => { if (items.length) html += `<ol class="places">${items.join("")}</ol>`; items = []; };
+  for (const l of text.split("\n")) {
+    if (l.startsWith("- ")) { items.push(placeItem(l.slice(2), items.length)); after = true; continue; }
+    flush();
+    if (l.trim()) html += `<p${after ? ' class="note"' : ""}>${inline(esc(l))}</p>`;
+  }
+  flush();
+  return html;
+}
+
 function add(cls, html) {
+  $("empty")?.remove();
   const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
   log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
 }
+
+// list <-> marker linking, for the newest answer only
+function highlight(i, on) {
+  document.querySelectorAll(".live .place").forEach(el => el.classList.toggle("on", on && +el.dataset.i === i));
+  markers.forEach((mk, j) => {
+    const el = mk.getElement(); if (!el) return;
+    el.querySelector(".pin").classList.toggle("on", on && j === i); el.classList.toggle("on-top", on && j === i);
+  });
+}
+function showPlaces(places, bubble) {   // a reply without places keeps the last answer's pins
+  if (!places.length) return;
+  pins.clearLayers();
+  document.querySelectorAll(".live").forEach(el => el.classList.remove("live"));
+  bubble.classList.add("live");
+  markers = places.map((p, i) => {
+    const icon = L.divIcon({className: "", html: `<div class="pin"><b>${i + 1}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 32], popupAnchor: [0, -30]});
+    const mk = L.marker([p.lat, p.lon], {icon, riseOnHover: true}).addTo(pins).bindPopup(
+      `<div class="pop-name">${esc(p.name || "Unnamed")}</div><div class="pop-cat">${esc((p.category || "").replace(/_/g, " "))}</div>`
+      + (p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : "") + tags(p.labels || []));
+    mk.on("mouseover", () => highlight(i, true)).on("mouseout", () => highlight(i, false))
+      .on("click", () => bubble.querySelector(`.place[data-i="${i}"]`)?.scrollIntoView({block: "nearest", behavior: "smooth"}));
+    return mk;
+  });
+  bubble.querySelectorAll(".place[data-i]").forEach(el => {
+    const i = +el.dataset.i, mine = markers, live = () => markers === mine;   // older answers stop linking
+    if (!markers[i]) return;
+    el.onmouseenter = () => live() && highlight(i, true); el.onmouseleave = () => live() && highlight(i, false);
+    el.onclick = () => { if (!live()) return; map.flyTo(markers[i].getLatLng(), Math.max(map.getZoom(), 16), {duration: .6}); markers[i].openPopup(); };
+  });
+  map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lon])), {padding: [60, 60], maxZoom: 16});
+}
+
+const STEPS = ["Reading your question…", "Searching OpenStreetMap…", "Checking every claim…"];
 async function send(text) {
-  add("user", esc(text));
-  const wait = add("bot", "…");
+  if (busy) return;
+  busy = true; go.disabled = true;
+  const asked = add("user", `<span>${esc(text)}</span>`);
+  const bubble = add("bot", `<div class="typing"><span class="dots"><i></i><i></i><i></i></span><span class="step">${STEPS[0]}</span></div>`);
+  let s = 0; const tick = setInterval(() => { const el = bubble.querySelector(".step"); if (el) el.textContent = STEPS[++s % STEPS.length]; }, 2200);
   try {
     const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
                                    body: JSON.stringify({thread_id: thread, message: text})});
-    if (!r.ok) throw new Error(r.status + " " + await r.text());
+    if (!r.ok) throw new Error(`The server answered ${r.status}.`);
     const a = await r.json();
-    wait.innerHTML = md(a.answer);
-    if (a.options && a.options.length) {
+    const places = a.places || [];
+    bubble.innerHTML = places.length || a.options?.length ? render(a.answer) : `<div class="notice">${ICON_INFO}<div>${render(a.answer)}</div></div>`;
+    if (a.options?.length) {
       const box = document.createElement("div"); box.className = "opts";
       for (const o of a.options) {
-        const b = document.createElement("button"); b.textContent = o;
-        b.onclick = () => { box.remove(); send(o); }; box.appendChild(b);
+        const b = document.createElement("button"); b.type = "button"; b.textContent = o;
+        b.onclick = () => { box.classList.add("used"); b.classList.add("picked"); send(o); }; box.appendChild(b);
       }
-      wait.appendChild(box);
+      bubble.appendChild(box);
     }
-    if (a.places.length) {
-      markers.clearLayers();
-      const pts = a.places.map((p, i) => {
-        L.marker([p.lat, p.lon]).bindPopup(`<b>${i + 1}. ${esc(p.name || "Unnamed")}</b><br>${esc(p.category)}`
-          + (p.address ? "<br>" + esc(p.address) : "") + (p.labels.length ? "<br><i>" + esc(p.labels.join(", ")) + "</i>" : ""))
-          .addTo(markers);
-        return [p.lat, p.lon];
-      });
-      map.fitBounds(pts, {padding: [40, 40], maxZoom: 16});
-    }
-  } catch (e) { wait.textContent = "Error: " + e.message; }
+    showPlaces(places, bubble);
+  } catch (e) {
+    bubble.innerHTML = `<div class="notice err">${ICON_INFO}<div>Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div></div>`;
+  } finally {
+    clearInterval(tick); busy = false; go.disabled = !q.value.trim();
+    log.scrollTop = Math.min(log.scrollHeight, asked.offsetTop - log.offsetTop - 12);   // answer reads from its top
+
+  }
 }
-document.getElementById("f").onsubmit = e => { e.preventDefault(); const t = q.value.trim(); if (t) { q.value = ""; send(t); } };
-document.getElementById("reset").onclick = e => { e.preventDefault(); thread = localStorage.thread = crypto.randomUUID();
-  log.innerHTML = ""; markers.clearLayers(); };
+
+function empty() {
+  log.innerHTML = ""; log.appendChild($("empty-tpl").content.cloneNode(true));
+  log.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.textContent));
+}
+q.oninput = () => { go.disabled = busy || !q.value.trim(); };
+$("f").onsubmit = e => { e.preventDefault(); const t = q.value.trim(); if (t && !busy) { q.value = ""; go.disabled = true; send(t); } };
+$("reset").onclick = () => { thread = localStorage.thread = crypto.randomUUID(); pins.clearLayers(); markers = []; empty(); map.setView([52.5, 13.41], 12); q.focus(); };
+empty();
 </script>
 </body>
 </html>
