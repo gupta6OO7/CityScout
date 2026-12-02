@@ -11,21 +11,21 @@
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  /* Cozy pixel town: grass, wood, cream dialog boxes, red roofs. Night palette in dark mode. */
+  /* Sunny pixel town: bright grass, warm wood, cream dialog boxes. Night palette in dark mode. */
   :root {
-    --grass: #6aaa45; --grass2: #62a03f; --wood: #9a5a32; --wood2: #864c29; --edge: #3d2416;
-    --box: #fff4dc; --box2: #f3e2bd; --ink: #3d2416; --muted: #8a6a52;
-    --roof: #c9452f; --roof-ink: #fff4dc; --lamp: #ffcf4a; --water: #4fb6c8;
-    --ok: #3f8a3a; --warn: #d98a1c; --err: #c9452f;
-    --sand: #f2c48d; --side: 440px; --mapH: 38dvh;
+    --grass: #86d64f; --grass2: #7bcb46; --wood: #c97a43; --wood2: #b0653a; --edge: #4a2a1a;
+    --box: #fffaf0; --box2: #ffefcf; --ink: #3d2416; --muted: #93705a;
+    --roof: #ff5a3c; --lamp: #ffd23a; --water: #5ad4ea; --water-ink: #0f3a44;
+    --ok: #22a83c; --warn: #f08c00; --err: #e5383b;
+    --side: 440px; --mapH: 38dvh;
     --pix: "Press Start 2P", ui-monospace, monospace;
     --term: "VT323", ui-monospace, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --grass: #1d3a2c; --grass2: #1a3427; --wood: #5b3a26; --wood2: #4e3121; --edge: #0c0f1a;
-      --box: #1f2740; --box2: #182036; --ink: #f4ead2; --muted: #a59a86;
-      --roof: #e0604a; --roof-ink: #0c0f1a; --ok: #7ed37a; --warn: #ffb547; --err: #ff7a66; --sand: #3a3350;
+      --grass: #24503a; --grass2: #214a35; --wood: #6b4429; --wood2: #5c3a23; --edge: #0c0f1a;
+      --box: #232d4d; --box2: #1c2540; --ink: #f6eedb; --muted: #a9a08e;
+      --water: #2f8fa3; --water-ink: #effcff; --ok: #6fe07a; --warn: #ffb547; --err: #ff7a66;
     }
   }
   * { box-sizing: border-box; }
@@ -43,12 +43,11 @@
           background-color: var(--grass);
           background-image: conic-gradient(var(--grass2) 25%, transparent 0 50%, var(--grass2) 0 75%, transparent 0);
           background-size: 16px 16px; }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #fff4dc;
-           background: repeating-linear-gradient(180deg, var(--wood) 0 10px, var(--wood2) 10px 12px);
-           border-bottom: 4px solid var(--edge); }
+  .plank { background: repeating-linear-gradient(180deg, var(--wood) 0 10px, var(--wood2) 10px 12px); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #fffaf0; border-bottom: 4px solid var(--edge); }
   .logo { width: 36px; height: 36px; flex: none; }
   .brand { font: 18px/1 var(--pix); text-shadow: 2px 2px 0 var(--edge); }
-  .coords { display: block; font: 18px/1 var(--term); opacity: .85; margin-top: 7px; letter-spacing: .02em; text-shadow: none; }
+  .coords { display: block; font: 18px/1 var(--term); opacity: .9; margin-top: 7px; letter-spacing: .02em; text-shadow: none; }
   .btn { border: 0; background: var(--box); color: var(--ink); padding: 6px 12px; cursor: pointer; margin: 3px;
          font: 20px/1.05 var(--term); transition: transform .05s; }
   .btn:hover { background: var(--lamp); color: #3d2416; }
@@ -59,9 +58,8 @@
   .msg { margin: 0 3px 20px; animation: pop .18s steps(3); }
   @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
   .user { display: flex; justify-content: flex-end; }
-  .user .q { background: var(--water); color: #10323a; padding: 8px 12px; max-width: 85%; font-weight: 500; }
-  @media (prefers-color-scheme: dark) { .user .q { background: #2f6f7a; color: #eafcff; } }
-  .user .q { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.15); }
+  .user .q { background: var(--water); color: var(--water-ink); padding: 8px 12px; max-width: 85%;
+             box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.12); }
   .dialog { background: var(--box); padding: 12px 14px 14px; }
   .who { font: 18px/1 var(--term); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
   .who::before { content: ""; width: 8px; height: 8px; background: var(--roof); box-shadow: 0 0 0 2px var(--edge); }
@@ -72,16 +70,16 @@
   .notice.err .who::before { background: var(--err); }
   .notice.err { background: color-mix(in srgb, var(--box) 85%, var(--err)); }
 
-  /* answer list: one card per place, numbered like its signpost */
+  /* answer list: each place gets its own colour, shared with its signpost */
   .places { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; gap: 12px; }
   .place { display: grid; grid-template-columns: 28px 1fr; gap: 0 12px; padding: 10px 12px; background: var(--box2); margin: 0 3px;
            box-shadow: 0 -3px 0 var(--box2), 0 3px 0 var(--box2), -3px 0 0 var(--box2), 3px 0 0 var(--box2); }
   .live .place { cursor: pointer; }
-  .live .place:hover, .place.on { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); background: color-mix(in srgb, var(--box2) 70%, var(--lamp)); }
-  .num { width: 26px; height: 26px; background: var(--muted); color: var(--box); font: 24px/1 var(--term);
-         display: grid; place-items: center; box-shadow: 0 0 0 2px var(--edge); margin-top: 2px; }
-  .live .num { background: var(--roof); color: var(--roof-ink); }
-  .place.on .num { background: var(--lamp); color: #3d2416; }
+  .live .place:hover, .place.on { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge);
+                                  background: color-mix(in srgb, var(--box2) 75%, var(--c)); }
+  .num { width: 26px; height: 26px; background: var(--muted); color: #fff; font: 24px/1 var(--term);
+         display: grid; place-items: center; box-shadow: 0 0 0 2px var(--edge); margin-top: 2px; text-shadow: 2px 2px 0 rgba(0,0,0,.3); }
+  .live .num { background: var(--c); }
   .pname { font: 12px/1.5 var(--pix); }
   .meta { display: block; font: 18px/1.1 var(--term); color: var(--muted); margin-top: 2px; }
   .sent { grid-column: 2; margin-top: 4px; }
@@ -103,7 +101,7 @@
   #empty p { margin: 0 0 14px; }
   #empty .quests { display: grid; gap: 10px; margin-top: 8px; }
   #empty .chip { text-align: left; padding: 9px 12px; background: var(--box2); display: flex; gap: 10px; align-items: baseline; }
-  #empty .chip::before { content: "▶"; font-size: 10px; color: var(--roof); }
+  #empty .chip::before { content: "▶"; font-size: 12px; color: var(--roof); }
   #empty .chip:hover { background: var(--lamp); color: #3d2416; }
   #empty .chip:hover::before { color: #3d2416; }
 
@@ -116,54 +114,75 @@
                 background: repeating-linear-gradient(90deg, var(--ok) 0 16px, transparent 16px 20px); }
   @keyframes fill { to { width: calc(100% - 4px); } }
 
+  /* ---------- the yard, where Wurst lives */
+  #yard { position: relative; height: 54px; flex: none; border-top: 3px solid color-mix(in srgb, var(--grass) 60%, var(--edge)); overflow: visible;
+          background:
+            radial-gradient(circle at 18% 70%, #ff6fae 0 3px, transparent 4px), radial-gradient(circle at 42% 40%, #fff 0 3px, transparent 4px),
+            radial-gradient(circle at 63% 75%, var(--lamp) 0 3px, transparent 4px), radial-gradient(circle at 88% 45%, #ff6fae 0 3px, transparent 4px),
+            color-mix(in srgb, var(--grass) 88%, #000); }
+  .doghouse { position: absolute; left: 10px; bottom: 4px; }
+  #pet { position: absolute; left: 0; bottom: 4px; border: 0; background: none; padding: 0; cursor: pointer; will-change: transform; }
+  #pet .sprite { transition: none; }
+  #pet:focus-visible { outline: 3px dashed var(--lamp); outline-offset: 2px; }
+  #pet.hop .sprite { animation: hop .45s steps(3) 2; }
+  @keyframes hop { 50% { transform: translateY(-14px) scaleX(var(--dir)); } }
+  #bubble { position: absolute; bottom: 44px; left: 0; background: var(--box); color: var(--ink); padding: 4px 9px; font: 19px/1.1 var(--term);
+            white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 4;
+            box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); }
+  #bubble.show { opacity: 1; }
+  .heart { position: absolute; bottom: 30px; color: #ff4f7a; font: 14px var(--pix); pointer-events: none; text-shadow: 2px 2px 0 var(--edge);
+           animation: float 1s steps(6) forwards; }
+  @keyframes float { to { transform: translateY(-40px); opacity: 0; } }
+
   /* composer: a sign at the bottom */
-  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: repeating-linear-gradient(180deg, var(--wood) 0 10px, var(--wood2) 10px 12px);
-         border-top: 4px solid var(--edge); }
+  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 4px solid var(--edge); }
   .box { display: flex; align-items: stretch; gap: 10px; }
   .field { flex: 1; min-width: 0; margin: 3px; background: var(--box); display: flex; }
   #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 9px 10px; outline: none; }
   #q::placeholder { color: var(--muted); }
-  .field:focus-within { background: color-mix(in srgb, var(--box) 85%, var(--lamp)); }
-  #go { background: var(--roof); color: var(--roof-ink); padding: 0 16px; letter-spacing: .04em; }
-  #go:hover { background: var(--lamp); color: #3d2416; }
-  #go:disabled { background: var(--box2); color: var(--muted); cursor: default; transform: none; }
-  .fine { font: 17px/1 var(--term); color: #fff4dc; opacity: .8; margin-top: 10px; }
+  .field:focus-within { background: color-mix(in srgb, var(--box) 80%, var(--lamp)); }
+  #go { background: var(--roof); color: #fff; padding: 0 16px; letter-spacing: .04em; text-shadow: 2px 2px 0 rgba(0,0,0,.25); }
+  #go:hover { background: var(--lamp); color: #3d2416; text-shadow: none; }
+  #go:disabled { background: var(--box2); color: var(--muted); cursor: default; transform: none; text-shadow: none; }
+  .fine { font: 17px/1 var(--term); color: #fffaf0; opacity: .85; margin-top: 10px; }
 
   /* ---------- the draggable divider: a wooden post */
   #grip { background: repeating-linear-gradient(90deg, var(--wood2) 0 3px, var(--wood) 3px 9px, var(--wood2) 9px 12px);
           border-left: 3px solid var(--edge); border-right: 3px solid var(--edge); cursor: col-resize; position: relative; z-index: 3;
           touch-action: none; display: grid; place-items: center; }
-  #grip::after { content: ""; width: 4px; height: 28px;
-                 background: repeating-linear-gradient(180deg, var(--lamp) 0 4px, transparent 4px 8px); }
-  #grip:hover::after, #grip.drag::after, #grip:focus-visible::after { background: repeating-linear-gradient(180deg, #fff4dc 0 4px, transparent 4px 8px); }
+  #grip::after { content: ""; width: 4px; height: 28px; background: repeating-linear-gradient(180deg, var(--lamp) 0 4px, transparent 4px 8px); }
+  #grip:hover::after, #grip.drag::after, #grip:focus-visible::after { background: repeating-linear-gradient(180deg, #fffaf0 0 4px, transparent 4px 8px); }
   #grip:focus-visible { outline: none; }
   body.dragging { cursor: col-resize; user-select: none; }
   body.dragging #map { pointer-events: none; }
 
-  /* ---------- map: chunky pixels */
-  #map { height: 100%; background: var(--water); min-width: 0; }
+  /* ---------- map: sharp tiles, a little sunnier */
+  #map { height: 100%; background: #aad3df; min-width: 0; }
   .leaflet-container { font: inherit; }
-  .leaflet-tile { image-rendering: pixelated; }
-  .leaflet-tile-pane { filter: saturate(1.35) contrast(1.05) sepia(.12); }
-  @media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: brightness(.5) saturate(.8) sepia(.35) hue-rotate(175deg) contrast(1.1); } }
-  .pin { position: relative; width: 26px; height: 26px; background: var(--roof); color: var(--roof-ink); display: grid; place-items: center;
-         font: 24px/1 var(--term); box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.2); }
-  .pin::after { content: ""; position: absolute; left: 10px; top: 29px; width: 6px; height: 9px; background: #6b3f22; box-shadow: 0 0 0 2px var(--edge); }
-  .pin.on { background: var(--lamp); color: #3d2416; animation: hop .5s steps(2) infinite alternate; }
-  @keyframes hop { to { transform: translateY(-5px); } }
+  .leaflet-tile-pane { filter: saturate(1.25) brightness(1.04) contrast(1.03); }
+  @media (prefers-color-scheme: dark) {
+    #map { background: #1b2233; }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) saturate(.75) brightness(.95) contrast(.92); }
+  }
+  .pin { position: relative; width: 26px; height: 26px; background: var(--c); color: #fff; display: grid; place-items: center;
+         font: 24px/1 var(--term); text-shadow: 2px 2px 0 rgba(0,0,0,.3);
+         box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.2); }
+  .pin::after { content: ""; position: absolute; left: 10px; top: 29px; width: 6px; height: 9px; background: #7a4a2a; box-shadow: 0 0 0 2px var(--edge); }
+  .pin.on { background: var(--lamp); color: #3d2416; text-shadow: none; animation: bob .5s steps(2) infinite alternate; }
+  @keyframes bob { to { transform: translateY(-5px); } }
   .leaflet-marker-icon.on-top { z-index: 10000 !important; }
   .leaflet-popup-content-wrapper { background: var(--box); color: var(--ink); border-radius: 0;
          box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), 6px 6px 0 rgba(0,0,0,.25); }
   .leaflet-popup-tip { background: var(--box); box-shadow: 3px 3px 0 var(--edge); border-radius: 0; }
-  .leaflet-popup-content { margin: 10px 14px 12px; line-height: 1.4; min-width: 190px; }
-  .leaflet-container a.leaflet-popup-close-button { color: var(--muted); font: 20px var(--term); }
+  .leaflet-popup-content { margin: 10px 14px 12px; line-height: 1.3; min-width: 190px; font-size: 19px; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--muted); font: 22px var(--term); }
   .pop-cat { font: 17px/1 var(--term); text-transform: uppercase; color: var(--muted); letter-spacing: .05em; }
   .pop-name { font: 12px/1.5 var(--pix); margin-top: 6px; }
   .pop-addr { font: 18px/1.1 var(--term); color: var(--muted); margin-top: 2px; }
   .leaflet-popup-content .tags { margin-top: 8px; }
   .leaflet-touch .leaflet-bar { border: 0; border-radius: 0; margin: 0 14px 18px 0;
          box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); }
-  .leaflet-touch .leaflet-bar a { background: var(--box); color: var(--ink); border-radius: 0 !important; border-bottom: 3px solid var(--edge); font: 26px/30px var(--term); }
+  .leaflet-touch .leaflet-bar a { background: var(--box); color: var(--ink); border-radius: 0 !important; border-bottom: 3px solid var(--edge); font: 28px/30px var(--term); }
   .leaflet-touch .leaflet-bar a:last-child { border-bottom: 0; }
   .leaflet-touch .leaflet-bar a:hover { background: var(--lamp); color: #3d2416; }
   .leaflet-control-attribution { background: var(--box) !important; color: var(--muted); font: 15px var(--term); }
@@ -179,19 +198,25 @@
     body.dragging { cursor: row-resize; }
     header { padding: 8px 14px; } .brand { font-size: 15px; }
     #log { padding: 14px 14px 4px; }
+    #yard { height: 46px; }
     .fine { display: none; }
   }
 </style>
 </head>
 <body>
 <aside id="side">
-  <header>
+  <header class="plank">
     <div class="logo" data-art="glass" aria-hidden="true"></div>
     <div class="brand">FORSCHER<span class="coords">Berlin · 52.52°N 13.40°E</span></div>
     <button id="reset" class="btn px" type="button">New quest</button>
   </header>
   <div id="log" aria-live="polite"></div>
-  <form id="f">
+  <div id="yard">
+    <div class="doghouse" data-art="doghouse" aria-hidden="true"></div>
+    <div id="bubble" role="status"></div>
+    <button id="pet" type="button" aria-label="Pet Wurst the dachshund"><div class="sprite"></div></button>
+  </div>
+  <form id="f" class="plank">
     <div class="box">
       <div class="field px"><input id="q" placeholder="What are you hungry for?" autocomplete="off" aria-label="Your question"></div>
       <button id="go" class="btn px" aria-label="Ask" disabled>GO ▶</button>
@@ -219,17 +244,27 @@
 </template>
 
 <script>
+const $ = id => document.getElementById(id);
+
 // ---------- tiny pixel art: one character per pixel
+const DOG = {k: "#3d2416", b: "#d9853f", d: "#a85a26", e: "#1a1a1a", n: "#1a1a1a", c: "#e8333a"};
+const DOG_TOP = ["..............kkkk..", ".............kbbbbk.", ".k...........kdbebk.", "kbk..kkkkkkkkkcbbbnk", ".kkbbbbbbbbbbbcbbkk.", "..kbbbbbbbbbbbbbbk..", "...kkkkkkkkkkkkkk..."];
 const ART = {
-  glass: {c: {k: "#3d2416", g: "#9fe3ee", w: "#ffffff", b: "#c98a4b"}, rows: [
+  glass: {c: {k: "#3d2416", g: "#9fe3ee", w: "#ffffff", b: "#e0a060"}, rows: [
     "...kkkk.....", "..kggggk....", ".kgwwgggk...", ".kgwggggk...", ".kggggggk...", ".kggggggk...",
     "..kggggk....", "...kkkkbb...", ".......bbb..", "........bbb.", ".........bbk", "..........k."]},
-  tree: {c: {g: "#4f9a3c", d: "#2f6b2f", t: "#7a4a2a", k: "#1e3b1e"}, rows: [
+  tree: {c: {g: "#5cc443", d: "#2f8a35", t: "#8a5530", k: "#1e3b1e"}, rows: [
     "....k.....", "...kgk....", "..kgggk...", "..kgdgk...", ".kggggdk..", "..kgggk...", ".kgdgggk..",
     "kggggggdk.", ".kkkkkkk..", "....t.....", "....t....."]},
-  house: {c: {r: "#c9452f", R: "#9c3322", k: "#3d2416", w: "#fff4dc", d: "#7a4a2a", b: "#9fe3ee"}, rows: [
+  house: {c: {r: "#ff5a3c", R: "#c23a24", k: "#3d2416", w: "#fffaf0", d: "#8a5530", b: "#7fdcf0"}, rows: [
     "......kk......", ".....kRRk.....", "....kRrrRk....", "...kRrrrrRk...", "..kRrrrrrrRk..", ".kRrrrrrrrrRk.",
     "kkkkkkkkkkkkkk", ".kwwwwwwwwwwk.", ".kwbbwwddwwwk.", ".kwbbwwddwbbk.", ".kwwwwwddwbbk.", ".kkkkkkkkkkkk."]},
+  doghouse: {c: {k: "#3d2416", R: "#2f8cff", w: "#e9a866", d: "#2a1a10"}, rows: [
+    "......kk......", ".....kRRk.....", "....kRRRRk....", "...kRRRRRRk...", "..kRRRRRRRRk..", ".kkkkkkkkkkkk.",
+    "..kwwwwwwwwk..", "..kwwkkkkwwk..", "..kwkddddkwk..", "..kwkddddkwk..", "..kwkddddkwk..", "..kkkkkkkkkk.."]},
+  walkA: {c: DOG, rows: [...DOG_TOP, "...kdk.......kdk....", "...kk.........kk...."]},
+  walkB: {c: DOG, rows: [...DOG_TOP, "....kdk.....kdk.....", ".....kk.....kk......"]},
+  sleep: {c: DOG, rows: ["....................", "....................", ...DOG_TOP.map(r => r.replace("e", "d"))]},
 };
 function pixelArt(name, scale = 3) {
   const a = ART[name], h = a.rows.length, w = a.rows[0].length;
@@ -240,20 +275,18 @@ function pixelArt(name, scale = 3) {
 const drawArt = root => root.querySelectorAll("[data-art]").forEach(el => el.innerHTML = pixelArt(el.dataset.art, el.dataset.art === "glass" ? 3 : 4));
 drawArt(document);
 
-// ---------- map: zoom-1 tiles drawn at double size, so every pixel is chunky
+// ---------- map
 const map = L.map("map", {zoomControl: false}).setView([52.5, 13.41], 12);
 L.control.zoom({position: "bottomright"}).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  tileSize: 512, zoomOffset: -1, minZoom: 2, maxZoom: 19, maxNativeZoom: 19,
-  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 
 // ---------- draggable divider between map and chat (remembered across visits)
-const root = document.documentElement, grip = document.getElementById("grip");
-const phone = matchMedia("(max-width: 760px)");
+const root = document.documentElement, grip = $("grip"), phone = matchMedia("(max-width: 760px)");
 function setSize(px) {
-  if (phone.matches) { px = Math.max(120, Math.min(innerHeight - 240, px)); root.style.setProperty("--mapH", px + "px"); localStorage.mapH = px; }
-  else { px = Math.max(300, Math.min(innerWidth - 260, px)); root.style.setProperty("--side", px + "px"); localStorage.side = px; }
+  if (phone.matches) { px = Math.max(120, Math.min(innerHeight - 260, px)); root.style.setProperty("--mapH", px + "px"); localStorage.mapH = px; }
+  else { px = Math.max(320, Math.min(innerWidth - 260, px)); root.style.setProperty("--side", px + "px"); localStorage.side = px; }
   map.invalidateSize();
 }
 function restoreSize() {
@@ -261,25 +294,77 @@ function restoreSize() {
   const v = phone.matches ? localStorage.mapH : localStorage.side;
   if (v) setSize(+v); else map.invalidateSize();
 }
-grip.addEventListener("pointerdown", e => {
-  grip.setPointerCapture(e.pointerId); grip.classList.add("drag"); document.body.classList.add("dragging");
-});
+grip.addEventListener("pointerdown", e => { grip.setPointerCapture(e.pointerId); grip.classList.add("drag"); document.body.classList.add("dragging"); });
 grip.addEventListener("pointermove", e => { if (grip.hasPointerCapture(e.pointerId)) setSize(phone.matches ? e.clientY - 6 : e.clientX - 6); });
 grip.addEventListener("pointerup", () => { grip.classList.remove("drag"); document.body.classList.remove("dragging"); });
 grip.addEventListener("dblclick", () => { delete localStorage[phone.matches ? "mapH" : "side"]; restoreSize(); });
 grip.addEventListener("keydown", e => {
   const d = {ArrowLeft: -24, ArrowUp: -24, ArrowRight: 24, ArrowDown: 24}[e.key]; if (!d) return;
-  e.preventDefault();
-  setSize((phone.matches ? $("map").offsetHeight : $("side").offsetWidth) + d);
+  e.preventDefault(); setSize((phone.matches ? $("map").offsetHeight : $("side").offsetWidth) + d);
 });
 phone.addEventListener("change", restoreSize);
 restoreSize();
 
+// ---------- Wurst, the yard dachshund: wanders, sniffs while we search, naps when ignored, loves pets
+const pet = (() => {
+  const yard = $("yard"), el = $("pet"), sprite = el.firstElementChild, bubble = $("bubble");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const FR = {walkA: pixelArt("walkA", 3), walkB: pixelArt("walkB", 3), sleep: pixelArt("sleep", 3)};
+  let x = 80, dir = 1, mode = "idle", target = null, frame = 0, lastPoke = Date.now(), sayTimer, pets = +localStorage.pets || 0;
+  const W = 60, home = 70, maxX = () => yard.clientWidth - W - 8;
+  function say(text, ms = 2200) {
+    bubble.textContent = text; bubble.classList.add("show");
+    bubble.style.left = Math.max(4, Math.min(yard.clientWidth - bubble.offsetWidth - 8, x + W / 2 - bubble.offsetWidth / 2)) + "px";
+    clearTimeout(sayTimer); if (ms) sayTimer = setTimeout(() => bubble.classList.remove("show"), ms);
+  }
+  function draw(name) { sprite.innerHTML = FR[name]; }
+  function place() { el.style.transform = `translateX(${x}px)`; sprite.style.transform = `scaleX(${dir})`; el.style.setProperty("--dir", dir); }
+  function hop() { el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); }
+  function wake() { if (mode === "sleep") { mode = "idle"; draw("walkA"); say("*yawn*"); } lastPoke = Date.now(); }
+  function tick() {
+    const moving = mode === "sniff" || (mode === "walk" && target !== null);
+    if (mode === "sleep") return;
+    if (mode === "idle") {
+      if (!still && Math.random() < .025) { mode = "walk"; target = home + Math.random() * (maxX() - home); }
+      if (Date.now() - lastPoke > 30000) { mode = "sleep"; draw("sleep"); say("z z z", 0); return; }
+    }
+    if (mode === "sniff" && !still) {
+      x += 5 * dir; if (x > maxX() || x < home) { dir = -dir; x = Math.max(home, Math.min(maxX(), x)); }
+    } else if (mode === "walk") {
+      dir = target > x ? 1 : -1; x += 2.5 * dir;
+      if (Math.abs(target - x) < 3) { mode = "idle"; target = null; }
+    }
+    if (moving) { frame ^= 1; draw(frame ? "walkB" : "walkA"); } else draw("walkA");
+    place();
+  }
+  el.addEventListener("click", () => {
+    if (mode === "sleep") return wake();
+    pets++; localStorage.pets = pets; lastPoke = Date.now(); hop();
+    for (let i = 0; i < 3; i++) {
+      const h = document.createElement("span"); h.className = "heart"; h.textContent = "♥";
+      h.style.left = (x + 10 + i * 16) + "px"; h.style.animationDelay = i * 0.12 + "s"; yard.appendChild(h);
+      setTimeout(() => h.remove(), 1500);
+    }
+    const lines = ["Wuff!", `♥ ${pets} pets so far`, "More pets pls", "I smell Currywurst…", "Good Forscher!", "Ask me for snacks!"];
+    say(lines[pets % lines.length]);
+  });
+  draw("walkA"); place(); setInterval(tick, 140);
+  setTimeout(() => bubble.classList.contains("show") || say("Hi! I'm Wurst. Ask away!", 3000), 800);
+  return {
+    sniff() { wake(); mode = "sniff"; say("*sniff sniff*", 0); },
+    found(n) { mode = "idle"; lastPoke = Date.now(); hop(); say(`Wuff! Found ${n}!`); },
+    asks() { mode = "idle"; lastPoke = Date.now(); say("Hmm, which way?"); },
+    sad(text) { mode = "idle"; lastPoke = Date.now(); say(text, 3000); },
+  };
+})();
+
 // ---------- chat
 const pins = L.layerGroup().addTo(map);
+const COLORS = ["#ff5a3c", "#2f8cff", "#a35cff", "#1fb05a", "#ff9a1f", "#ff4f9e", "#00b3b3", "#d4a800"];
+const color = i => COLORS[i % COLORS.length];
 let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
 let busy = false, markers = [];
-const $ = id => document.getElementById(id), log = $("log"), q = $("q"), go = $("go");
+const log = $("log"), q = $("q"), go = $("go");
 
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
 function inline(s) { return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;])/g, "$1<i>$2</i>"); }
@@ -290,9 +375,9 @@ const who = t => `<div class="who">${t}</div>`;
 // One answer line: "**Name** (address, 350 m) — sentence _(label, label)_"
 function placeItem(line, i) {
   const m = line.match(/^\*\*(.+?)\*\*(?:\s*\(([^)]*)\))?(?:\s*—\s*(.*?))?(?:\s*_\((.+)\)_)?\s*$/);
-  if (!m) return `<li class="place"><span class="num">${i + 1}</span><div>${inline(esc(line))}</div></li>`;
+  if (!m) return `<li class="place" style="--c:${color(i)}"><span class="num">${i + 1}</span><div>${inline(esc(line))}</div></li>`;
   const [, name, meta, sent, labels] = m;
-  return `<li class="place" data-i="${i}"><span class="num">${i + 1}</span>
+  return `<li class="place" data-i="${i}" style="--c:${color(i)}"><span class="num">${i + 1}</span>
     <div><span class="pname">${esc(name)}</span>${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</div>
     ${sent ? `<div class="sent">${inline(esc(sent))}</div>` : ""}${tags(labels ? labels.split(/,\s*/) : [])}</li>`;
 }
@@ -328,7 +413,7 @@ function showPlaces(places, bubble) {   // a reply without places keeps the last
   document.querySelectorAll(".live").forEach(el => el.classList.remove("live"));
   bubble.classList.add("live");
   markers = places.map((p, i) => {
-    const icon = L.divIcon({className: "", html: `<div class="pin">${i + 1}</div>`, iconSize: [26, 40], iconAnchor: [13, 40], popupAnchor: [0, -40]});
+    const icon = L.divIcon({className: "", html: `<div class="pin" style="--c:${color(i)}">${i + 1}</div>`, iconSize: [26, 40], iconAnchor: [13, 40], popupAnchor: [0, -40]});
     const mk = L.marker([p.lat, p.lon], {icon, riseOnHover: true}).addTo(pins).bindPopup(
       `<div class="pop-cat">#${i + 1} · ${esc((p.category || "place").replace(/_/g, " "))}</div><div class="pop-name">${esc(p.name || "Unnamed")}</div>`
       + (p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : "") + tags(p.labels || []));
@@ -348,7 +433,7 @@ function showPlaces(places, bubble) {   // a reply without places keeps the last
 const STEPS = ["Reading your question", "Exploring the map", "Checking every claim"];
 async function send(text) {
   if (busy) return;
-  busy = true; go.disabled = true;
+  busy = true; go.disabled = true; pet.sniff();
   const asked = add("user", `<div class="q">${esc(text)}</div>`);
   const bubble = add("bot", `<div class="dialog px">${who("Forscher")}<div class="loading"><span class="step">${STEPS[0]}</span></div><div class="bar"></div></div>`);
   let s = 0; const tick = setInterval(() => { const el = bubble.querySelector(".step"); if (el) el.textContent = STEPS[++s % STEPS.length]; }, 2200);
@@ -359,9 +444,9 @@ async function send(text) {
     const a = await r.json();
     const places = a.places || [];
     let head = "Forscher", cls = "dialog px";
-    if (places.length) head = `Found ${places.length} places`;
-    else if (a.options?.length) head = "One question first";
-    else { head = "Notice"; cls += " notice"; }
+    if (places.length) { head = `Found ${places.length} places`; pet.found(places.length); }
+    else if (a.options?.length) { head = "One question first"; pet.asks(); }
+    else { head = "Notice"; cls += " notice"; pet.sad("Out of treats today…"); }
     bubble.innerHTML = `<div class="${cls}">${who(head)}${render(a.answer)}</div>`;
     if (a.options?.length) {
       const box = document.createElement("div"); box.className = "opts";
@@ -373,6 +458,7 @@ async function send(text) {
     }
     showPlaces(places, bubble);
   } catch (e) {
+    pet.sad("Grrr. Something broke.");
     bubble.innerHTML = `<div class="dialog px notice err">${who("Error")}Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div>`;
   } finally {
     clearInterval(tick); busy = false; go.disabled = !q.value.trim();
