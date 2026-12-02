@@ -5,136 +5,152 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <title>CityScout · Berlin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
+  /* Berlin wayfinding: sign yellow on night navy, condensed signage type, mono for data */
   :root {
-    --bg: #f7f5f0; --panel: #fffdf9; --ink: #1d1b18; --muted: #6f6a61; --faint: #a39d92;
-    --line: #e7e2d8; --soft: #f0ece4; --accent: #c2410c; --accent-ink: #fff; --accent-soft: #fbe9df;
-    --user: #1d1b18; --user-ink: #fbfaf7; --ok: #2f6b3f; --ok-bg: #e5f0e4; --warn: #8a5a0b; --warn-bg: #f8eed7;
-    --err: #9f2a1f; --err-bg: #fbe6e2; --shadow: 0 1px 2px rgba(40,30,20,.06), 0 8px 24px rgba(40,30,20,.08);
-    --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, ui-serif, serif;
+    --bg: #eef0ec; --panel: #fbfbf8; --ink: #15233b; --muted: #5d6676; --faint: #9aa1ab;
+    --line: #d9ddd6; --soft: #e8ebe5; --sign: #ffd000; --sign-ink: #15233b;
+    --ok: #13854a; --warn: #c27c00; --err: #c8102e;
+    --u1: #55a822; --u2: #e44613; --u3: #16683d; --u5: #7e5330; --u7: #0098d4; --u8: #224f86;
+    --head: "Barlow Condensed", "Arial Narrow", sans-serif;
+    --body: "Barlow", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #131211; --panel: #1b1a18; --ink: #ece8e1; --muted: #a29c92; --faint: #6e695f;
-      --line: #2e2b27; --soft: #24221f; --accent: #f08a4b; --accent-ink: #1b1a18; --accent-soft: #3a261a;
-      --user: #ece8e1; --user-ink: #1b1a18; --ok: #9fd3a8; --ok-bg: #1f2e22; --warn: #e8c071; --warn-bg: #33291a;
-      --err: #f2a196; --err-bg: #3a1f1b; --shadow: 0 1px 2px rgba(0,0,0,.3), 0 8px 24px rgba(0,0,0,.35);
+      --bg: #0b1220; --panel: #111a2b; --ink: #e9edf3; --muted: #9aa5b8; --faint: #5f6b80;
+      --line: #23304a; --soft: #182339; --sign-ink: #0b1220;
+      --ok: #4fd08a; --warn: #ffb02e; --err: #ff6b7d;
     }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-         -webkit-font-smoothing: antialiased; display: grid; grid-template-columns: minmax(340px, 460px) 1fr; height: 100dvh; overflow: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); -webkit-font-smoothing: antialiased;
+         display: grid; grid-template-columns: minmax(340px, 460px) 1fr; height: 100dvh; overflow: hidden; }
   button { font: inherit; color: inherit; }
+  .mono { font-family: var(--mono); }
 
   /* ---------- side panel */
   #side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); position: relative; z-index: 2; }
-  header { display: flex; align-items: center; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line); }
-  .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; flex: none; }
-  .brand { font-family: var(--serif); font-size: 19px; font-weight: 600; letter-spacing: -.01em; }
-  .brand small { font-family: system-ui, sans-serif; font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 6px; letter-spacing: .04em; text-transform: uppercase; }
-  #reset { margin-left: auto; border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 5px 12px; font-size: 13px; color: var(--muted); cursor: pointer; }
-  #reset:hover { color: var(--ink); border-color: var(--faint); }
+  .lines { display: flex; height: 5px; flex: none; }
+  .lines i { flex: 1; } .lines i:nth-child(1) { background: var(--u1); } .lines i:nth-child(2) { background: var(--u2); }
+  .lines i:nth-child(3) { background: var(--sign); flex: 2; } .lines i:nth-child(4) { background: var(--u7); } .lines i:nth-child(5) { background: var(--u8); }
+  .lines i:nth-child(6) { background: var(--u5); }
+  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+  .logo { width: 34px; height: 34px; background: var(--sign); color: var(--sign-ink); display: grid; place-items: center; flex: none;
+          font: 700 19px/1 var(--head); border-radius: 3px; }
+  .brand { font: 700 23px/1 var(--head); letter-spacing: .04em; text-transform: uppercase; }
+  .coords { display: block; font: 400 10.5px/1 var(--mono); color: var(--muted); letter-spacing: .02em; margin-top: 4px; text-transform: none; }
+  #reset { margin-left: auto; border: 1.5px solid var(--ink); background: transparent; border-radius: 3px; padding: 5px 11px;
+           font: 600 14px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
+  #reset:hover { background: var(--ink); color: var(--panel); }
 
   #log { flex: 1; overflow-y: auto; padding: 20px 20px 8px; scroll-behavior: smooth; }
-  .msg { margin: 0 0 16px; animation: rise .25s ease-out; }
-  @keyframes rise { from { opacity: 0; transform: translateY(6px); } }
-  .user { display: flex; justify-content: flex-end; }
-  .user span { background: var(--user); color: var(--user-ink); padding: 9px 14px; border-radius: 18px 18px 4px 18px; max-width: 85%; }
+  .msg { margin: 0 0 18px; animation: rise .2s ease-out; }
+  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
+  .kicker { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
+  .kicker::before { content: ""; width: 8px; height: 8px; background: var(--sign); }
+  .user .q { border-left: 3px solid var(--sign); padding: 2px 0 2px 12px; font-weight: 600; font-size: 17px; line-height: 1.35; }
   .bot p { margin: 0 0 10px; }
   .bot p:last-child { margin-bottom: 0; }
-  .bot .note { font-size: 13px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; margin-top: 12px; }
-  .notice { background: var(--soft); border-radius: 14px; padding: 12px 14px; color: var(--muted); display: flex; gap: 10px; align-items: flex-start; }
-  .notice.err { background: var(--err-bg); color: var(--err); }
-  .notice svg { flex: none; margin-top: 2px; }
+  .bot .note { font: 12px/1.5 var(--mono); color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 12px; }
+  .notice { border-left: 3px solid var(--warn); background: var(--soft); padding: 10px 14px; }
+  .notice .kicker::before { background: var(--warn); }
+  .notice.err { border-color: var(--err); } .notice.err .kicker::before { background: var(--err); }
 
-  /* answer list: one card per place, numbered like its marker */
-  .places { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 8px; }
-  .place { display: grid; grid-template-columns: 26px 1fr; gap: 0 12px; padding: 12px 14px 12px 12px; border: 1px solid var(--line); border-radius: 14px;
-           background: var(--panel); transition: border-color .15s, box-shadow .15s, transform .15s; }
+  /* answer list: one card per place, numbered like its pin */
+  .places { list-style: none; margin: 12px 0; padding: 0; border-top: 1px solid var(--line); }
+  .place { display: grid; grid-template-columns: 28px 1fr; gap: 0 14px; padding: 14px 10px 14px 6px; border-bottom: 1px solid var(--line);
+           border-left: 3px solid transparent; transition: background .12s, border-color .12s; }
   .live .place { cursor: pointer; }
-  .live .place:hover, .place.on { border-color: var(--accent); box-shadow: var(--shadow); }
-  .num { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--muted); font-size: 13px; font-weight: 600;
-         display: grid; place-items: center; font-variant-numeric: tabular-nums; }
-  .live .num { background: var(--accent); color: var(--accent-ink); }
-  .pname { font-weight: 600; letter-spacing: -.005em; }
-  .meta { font-size: 13px; color: var(--muted); margin-left: 4px; }
-  .sent { grid-column: 2; margin-top: 2px; color: var(--ink); opacity: .88; }
-  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
-  .tag { font-size: 12px; padding: 2px 9px; border-radius: 999px; background: var(--ok-bg); color: var(--ok); white-space: nowrap; }
-  .tag.warn { background: var(--warn-bg); color: var(--warn); }
+  .live .place:hover, .place.on { background: var(--soft); border-left-color: var(--sign); }
+  .num { width: 28px; height: 28px; border-radius: 3px; background: var(--soft); color: var(--muted); font: 700 16px/1 var(--head);
+         display: grid; place-items: center; }
+  .live .num { background: var(--sign); color: var(--sign-ink); }
+  .pname { font: 700 19px/1.15 var(--head); letter-spacing: .01em; }
+  .meta { display: block; font: 11.5px/1.4 var(--mono); color: var(--muted); margin-top: 3px; }
+  .sent { grid-column: 2; margin-top: 6px; }
+  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
+  .tag { font: 11.5px/1.4 var(--mono); color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+  .tag.warn::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
 
-  /* clarify options */
+  /* clarify options and example questions */
   .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .opts button, .chip { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 7px 14px; cursor: pointer; text-align: left;
-                        transition: background .15s, border-color .15s; }
-  .opts button:hover, .chip:hover { border-color: var(--accent); background: var(--accent-soft); }
-  .opts.used button { opacity: .45; pointer-events: none; }
-  .opts.used button.picked { opacity: 1; border-color: var(--accent); background: var(--accent-soft); }
+  .opts button, .chip { border: 1.5px solid var(--line); background: var(--panel); border-radius: 3px; padding: 7px 12px; cursor: pointer; text-align: left;
+                        font-weight: 500; transition: border-color .12s, background .12s; }
+  .opts button:hover, .chip:hover { border-color: var(--ink); }
+  .opts.used button { opacity: .4; pointer-events: none; }
+  .opts.used button.picked { opacity: 1; background: var(--sign); color: var(--sign-ink); border-color: var(--sign); }
 
   /* empty state */
-  #empty { padding: 28px 4px 0; }
-  #empty h1 { font-family: var(--serif); font-weight: 500; font-size: 30px; line-height: 1.15; letter-spacing: -.02em; margin: 0 0 10px; }
-  #empty h1 em { color: var(--accent); }
-  #empty p { color: var(--muted); margin: 0 0 22px; max-width: 34ch; }
-  #empty .label { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); margin-bottom: 10px; }
-  #empty .chips { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+  #empty { padding: 26px 2px 0; }
+  #empty h1 { font: 700 46px/.95 var(--head); text-transform: uppercase; letter-spacing: .005em; margin: 0 0 14px; }
+  #empty h1 span { background: var(--sign); color: var(--sign-ink); padding: 0 8px; display: inline-block; margin-top: 6px; }
+  #empty p { color: var(--muted); margin: 0 0 24px; max-width: 36ch; }
+  #empty .chips { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--line); }
+  #empty .chip { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 11px 4px; display: flex; gap: 12px; align-items: baseline; background: transparent; }
+  #empty .chip::before { content: "→"; font-family: var(--mono); color: var(--muted); }
+  #empty .chip:hover { background: var(--soft); }
+  #empty .chip:hover::before { color: var(--ink); }
 
   /* loading */
-  .typing { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; background: var(--soft); padding: 10px 14px; border-radius: 18px 18px 18px 4px; }
-  .dots { display: inline-flex; gap: 4px; }
-  .dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--faint); animation: blink 1.2s infinite; }
-  .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
-  @keyframes blink { 0%, 60%, 100% { opacity: .3; transform: none; } 30% { opacity: 1; transform: translateY(-2px); } }
+  .loading { font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+  .track { height: 4px; background: var(--soft); margin-top: 10px; overflow: hidden; position: relative; max-width: 240px; }
+  .track::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, var(--u1), var(--sign), var(--u7));
+                  animation: ride 1.3s ease-in-out infinite; }
+  @keyframes ride { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
 
   /* composer */
-  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); }
-  .box { display: flex; align-items: center; gap: 6px; background: var(--bg); border: 1px solid var(--line); border-radius: 999px; padding: 5px 5px 5px 18px; transition: border-color .15s, box-shadow .15s; }
-  .box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
-  #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 8px 0; outline: none; }
+  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .box { display: flex; align-items: stretch; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--panel); transition: box-shadow .12s; }
+  .box:focus-within { box-shadow: 0 0 0 3px var(--sign); }
+  #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 11px 12px; outline: none; }
   #q::placeholder { color: var(--faint); }
-  #go { width: 38px; height: 38px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink); display: grid; place-items: center; cursor: pointer; flex: none; transition: opacity .15s; }
-  #go:disabled { opacity: .35; cursor: default; }
-  .fine { font-size: 11.5px; color: var(--faint); text-align: center; margin-top: 8px; }
+  #go { border: 0; background: var(--sign); color: var(--sign-ink); padding: 0 14px; display: flex; align-items: center; gap: 6px; cursor: pointer; flex: none;
+        font: 700 15px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; }
+  #go:disabled { background: var(--soft); color: var(--faint); cursor: default; }
+  .fine { font: 10.5px/1 var(--mono); color: var(--faint); margin-top: 9px; letter-spacing: .02em; }
 
   /* ---------- map */
   #map { height: 100%; background: var(--bg); }
   .leaflet-container { font: inherit; }
-  .leaflet-tile-pane { filter: saturate(.55) sepia(.12) contrast(.96) brightness(1.02); }
+  .leaflet-tile-pane { filter: grayscale(.75) contrast(.95) brightness(1.04); }
   @media (prefers-color-scheme: dark) {
-    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) saturate(.35) brightness(.82) contrast(.92); }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(200deg) saturate(.45) brightness(.78) contrast(.95); }
   }
-  .pin { width: 30px; height: 30px; border-radius: 50% 50% 50% 4px; transform: rotate(-45deg); background: var(--accent); border: 2px solid var(--panel);
-         box-shadow: 0 2px 6px rgba(0,0,0,.3); display: grid; place-items: center; transition: transform .15s; }
-  .pin b { transform: rotate(45deg); color: var(--accent-ink); font-size: 13px; }
-  .pin.on { transform: rotate(-45deg) scale(1.25); background: var(--ink); }
-  .pin.on b { color: var(--panel); }
+  .pin { width: 28px; height: 28px; border-radius: 3px; background: var(--sign); color: var(--sign-ink); border: 2px solid var(--sign-ink);
+         box-shadow: 2px 2px 0 rgba(21,35,59,.35); display: grid; place-items: center; font: 700 16px/1 var(--head); transition: transform .12s; }
+  .pin.on { transform: scale(1.25); background: var(--sign-ink); color: var(--sign); border-color: var(--sign); }
   .leaflet-marker-icon.on-top { z-index: 10000 !important; }
-  .leaflet-popup-content-wrapper { background: var(--panel); color: var(--ink); border-radius: 14px; box-shadow: var(--shadow); }
+  .leaflet-popup-content-wrapper { background: var(--panel); color: var(--ink); border-radius: 3px; border-top: 4px solid var(--sign); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
   .leaflet-popup-tip { background: var(--panel); }
-  .leaflet-popup-content { margin: 14px 16px; line-height: 1.45; min-width: 180px; }
+  .leaflet-popup-content { margin: 12px 16px 14px; line-height: 1.45; min-width: 190px; }
   .leaflet-container a.leaflet-popup-close-button { color: var(--faint); }
-  .pop-name { font-weight: 600; font-size: 15px; }
-  .pop-cat { font-size: 12px; color: var(--muted); text-transform: capitalize; }
-  .pop-addr { font-size: 13px; margin-top: 6px; }
-  .leaflet-touch .leaflet-bar { border: 1px solid var(--line); box-shadow: var(--shadow); border-radius: 10px; overflow: hidden; }
-  .leaflet-bar a { background: var(--panel); color: var(--ink); border-color: var(--line) !important; }
-  .leaflet-bar a:hover { background: var(--soft); }
-  .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 80%, transparent) !important; color: var(--muted); }
+  .pop-cat { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .pop-name { font: 700 20px/1.1 var(--head); margin-top: 5px; }
+  .pop-addr { font: 12px/1.4 var(--mono); color: var(--muted); margin-top: 4px; }
+  .leaflet-popup-content .tags { margin-top: 10px; }
+  .leaflet-touch .leaflet-bar { border: 1.5px solid var(--ink); border-radius: 3px; overflow: hidden; }
+  .leaflet-bar a { background: var(--panel); color: var(--ink); border-color: var(--line) !important; font-family: var(--mono); }
+  .leaflet-bar a:hover { background: var(--sign); color: var(--sign-ink); }
+  .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 85%, transparent) !important; color: var(--muted); font: 10.5px var(--mono); }
   .leaflet-control-attribution a { color: var(--muted); }
 
   /* ---------- phone: map on top, chat below */
   @media (max-width: 760px) {
     body { grid-template-columns: 1fr; grid-template-rows: 38dvh 1fr; }
     #map { grid-row: 1; }
-    .leaflet-bottom { bottom: 18px; }   /* clear the panel's rounded top */
-    #side { grid-row: 2; border-right: 0; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0; margin-top: -18px; box-shadow: 0 -6px 20px rgba(0,0,0,.08); }
-    header { padding: 12px 16px; }
+    #side { grid-row: 2; border-right: 0; }
+    header { padding: 10px 16px; }
     #log { padding: 16px 16px 4px; }
-    #empty { padding-top: 8px; }
-    #empty h1 { font-size: 25px; }
+    #empty { padding-top: 6px; }
+    #empty h1 { font-size: 38px; }
     #empty p { margin-bottom: 16px; }
     .fine { display: none; }
   }
@@ -142,31 +158,30 @@
 </head>
 <body>
 <aside id="side">
+  <div class="lines" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <header>
-    <div class="logo" aria-hidden="true">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z"/><circle cx="12" cy="10" r="2.5"/></svg>
-    </div>
-    <div class="brand">CityScout<small>Berlin</small></div>
-    <button id="reset" type="button">New chat</button>
+    <div class="logo" aria-hidden="true">CS</div>
+    <div class="brand">CityScout<span class="coords">Berlin · 52.52°N 13.40°E</span></div>
+    <button id="reset" type="button">New search</button>
   </header>
   <div id="log" aria-live="polite"></div>
   <form id="f">
     <div class="box">
-      <input id="q" placeholder="Ask for a place to eat or drink…" autocomplete="off" aria-label="Your question">
-      <button id="go" aria-label="Ask" disabled>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      <input id="q" placeholder="Where do you want to eat or drink?" autocomplete="off" aria-label="Your question">
+      <button id="go" aria-label="Ask" disabled>Go
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
       </button>
     </div>
-    <div class="fine">Answers are checked against OpenStreetMap data.</div>
+    <div class="fine">Every claim is checked against OpenStreetMap data.</div>
   </form>
 </aside>
 <div id="map"></div>
 
 <template id="empty-tpl">
   <div id="empty">
-    <h1>Where to next,<br><em>Berlin?</em></h1>
-    <p>Ask in plain words. Every claim is checked against OpenStreetMap, and anything it can't confirm is marked.</p>
-    <div class="label">Try</div>
+    <h1>Where to<br><span>next?</span></h1>
+    <p>Ask in plain words for food and drink in Berlin. Every claim is checked against OpenStreetMap, and anything it can't confirm is marked.</p>
+    <div class="kicker">Try asking</div>
     <div class="chips">
       <button class="chip">Quiet café open now in Kreuzberg with Wi-Fi</button>
       <button class="chip">Vegan dinner near Kottbusser Tor, open Wednesday 20:00</button>
@@ -186,12 +201,12 @@ const pins = L.layerGroup().addTo(map);
 let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
 let busy = false, markers = [];
 const $ = id => document.getElementById(id), log = $("log"), q = $("q"), go = $("go");
-const ICON_INFO = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
 
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
 function inline(s) { return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;])/g, "$1<i>$2</i>"); }
 const isWarn = t => /not confirmed|unknown|last checked|closed|no /i.test(t);
 const tags = list => list.length ? `<div class="tags">${list.map(t => `<span class="tag${isWarn(t) ? " warn" : ""}">${esc(t)}</span>`).join("")}</div>` : "";
+const kicker = t => `<div class="kicker">${t}</div>`;
 
 // One answer line: "**Name** (address, 350 m) — sentence _(label, label)_"
 function placeItem(line, i) {
@@ -234,9 +249,9 @@ function showPlaces(places, bubble) {   // a reply without places keeps the last
   document.querySelectorAll(".live").forEach(el => el.classList.remove("live"));
   bubble.classList.add("live");
   markers = places.map((p, i) => {
-    const icon = L.divIcon({className: "", html: `<div class="pin"><b>${i + 1}</b></div>`, iconSize: [30, 30], iconAnchor: [15, 32], popupAnchor: [0, -30]});
+    const icon = L.divIcon({className: "", html: `<div class="pin">${i + 1}</div>`, iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -16]});
     const mk = L.marker([p.lat, p.lon], {icon, riseOnHover: true}).addTo(pins).bindPopup(
-      `<div class="pop-name">${esc(p.name || "Unnamed")}</div><div class="pop-cat">${esc((p.category || "").replace(/_/g, " "))}</div>`
+      `<div class="pop-cat">${i + 1} · ${esc((p.category || "place").replace(/_/g, " "))}</div><div class="pop-name">${esc(p.name || "Unnamed")}</div>`
       + (p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : "") + tags(p.labels || []));
     mk.on("mouseover", () => highlight(i, true)).on("mouseout", () => highlight(i, false))
       .on("click", () => bubble.querySelector(`.place[data-i="${i}"]`)?.scrollIntoView({block: "nearest", behavior: "smooth"}));
@@ -251,12 +266,12 @@ function showPlaces(places, bubble) {   // a reply without places keeps the last
   map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lon])), {padding: [60, 60], maxZoom: 16});
 }
 
-const STEPS = ["Reading your question…", "Searching OpenStreetMap…", "Checking every claim…"];
+const STEPS = ["Reading your question", "Searching OpenStreetMap", "Checking every claim"];
 async function send(text) {
   if (busy) return;
   busy = true; go.disabled = true;
-  const asked = add("user", `<span>${esc(text)}</span>`);
-  const bubble = add("bot", `<div class="typing"><span class="dots"><i></i><i></i><i></i></span><span class="step">${STEPS[0]}</span></div>`);
+  const asked = add("user", kicker("You asked") + `<div class="q">${esc(text)}</div>`);
+  const bubble = add("bot", `<div class="loading"><span class="step">${STEPS[0]}</span>…</div><div class="track"></div>`);
   let s = 0; const tick = setInterval(() => { const el = bubble.querySelector(".step"); if (el) el.textContent = STEPS[++s % STEPS.length]; }, 2200);
   try {
     const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -264,7 +279,9 @@ async function send(text) {
     if (!r.ok) throw new Error(`The server answered ${r.status}.`);
     const a = await r.json();
     const places = a.places || [];
-    bubble.innerHTML = places.length || a.options?.length ? render(a.answer) : `<div class="notice">${ICON_INFO}<div>${render(a.answer)}</div></div>`;
+    if (places.length) bubble.innerHTML = kicker(`${places.length} places found`) + render(a.answer);
+    else if (a.options?.length) bubble.innerHTML = kicker("One question first") + render(a.answer);
+    else bubble.innerHTML = `<div class="notice">${kicker("Notice")}${render(a.answer)}</div>`;
     if (a.options?.length) {
       const box = document.createElement("div"); box.className = "opts";
       for (const o of a.options) {
@@ -275,11 +292,10 @@ async function send(text) {
     }
     showPlaces(places, bubble);
   } catch (e) {
-    bubble.innerHTML = `<div class="notice err">${ICON_INFO}<div>Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div></div>`;
+    bubble.innerHTML = `<div class="notice err">${kicker("Error")}Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div>`;
   } finally {
     clearInterval(tick); busy = false; go.disabled = !q.value.trim();
     log.scrollTop = Math.min(log.scrollHeight, asked.offsetTop - log.offsetTop - 12);   // answer reads from its top
-
   }
 }
 
