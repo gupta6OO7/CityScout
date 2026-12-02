@@ -36,6 +36,10 @@ class ModelError(Exception):
     """Output was blocked, cut off, empty or failed validation."""
 
 
+class QuotaExhausted(Exception):
+    """The daily request limit is used up; not retried."""
+
+
 def client():
     global _client
     if _client is None:
@@ -63,6 +67,9 @@ def _generate(model, system, prompt, schema):
         try:
             return client().models.generate_content(model=model, contents=prompt, config=config)
         except errors.APIError as e:
+            if e.code == 429 and "PerDay" in str(e.details):
+                # The free tier's daily limit: retrying won't help until it resets (Pacific midnight).
+                raise QuotaExhausted(f"daily Gemini quota used up for {model}") from e
             if attempt == RETRIES or not (e.code == 429 or (e.code or 0) >= 500):
                 raise
             time.sleep(min(60, 5 * 2 ** attempt))

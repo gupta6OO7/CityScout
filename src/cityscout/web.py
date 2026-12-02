@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
-from . import agent
+from . import agent, llm
 from .trace import lf
 
 app = FastAPI()
@@ -24,7 +24,10 @@ def index():
 
 @app.post("/ask")
 def ask(body: AskIn):
-    r = agent.ask(body.thread_id, body.message)
+    try:
+        r = agent.ask(body.thread_id, body.message)
+    except llm.QuotaExhausted:
+        return {"answer": "The free daily Gemini quota is used up. Try again tomorrow.", "places": []}
     lf().flush()
     out = {"answer": r["answer"], "places": r["places"]}
     if r.get("question"):

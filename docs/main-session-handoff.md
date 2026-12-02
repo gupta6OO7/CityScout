@@ -30,7 +30,7 @@
 | M1: Data | done, merged | Ingest, schema, coverage report (`docs/reports/berlin-coverage.md`). ~14k places, 97 neighborhoods, ~9.4k street anchors |
 | M2: Retrieval and evals | done, merged | `retrieve()`, generated eval set, `evals/results.md` |
 | M3: Agent | done, merged | LangGraph agent on Gemini (`gemini-3.5-flash-lite` cheap, `gemini-3.8-flash` heavy), claim check, map page; `evals/agent_results.md`: 91% plans fully correct, claim check 100% first try, ~$0.0016/turn at paid prices. Review fix: sentences may not claim anything the record doesn't say yes to |
-| M4: Cost | **handoff written, not started** | `docs/milestones/m4-cost.md`: dish-category and vibe-answer prompt fixes, routing rules, plan cache (Postgres, key after `resolve_where` + language + 15-min slot), implicit prompt caching, before/after table |
+| M4: Cost | done, merged | Prompt fixes (plans 53→57/58, +6% cost), plan cache (hit ≈ ⅓ cost, half latency). Prompt caching verified but reverted (needs ≥4,096 tokens; +49% cost); lookup-retry routing dropped (fixed 0/20). Review fix: a daily-quota 429 fails at once with a friendly message instead of ~2 min of retries |
 | M5: Second city | not written | Config only; consider Overture there |
 
 ## Decisions so far (all in `docs/design.md`)
@@ -64,10 +64,9 @@
 
 ## Next steps
 
-1. Open M3 note, still parked: German answers have English labels and summary. (The dish-category and vibe-answer notes went into M4.)
-2. When the user says M4 is done, review the `m4-cost` branch as above. Check in particular:
-   - the cache key: built after `resolve_where`, includes the answer language and time slot; no wrong hits on the near-miss set; cache cleared on ingest
-   - whether cached tokens are really non-zero (or the reason they aren't), from the usage metadata, not assumed
-   - each kept routing rule has a measured reason; the before/after table compares like with like (same set, same fixed "now")
-   - plan accuracy didn't drop with the prompt changes
-3. Then M5: a second city through config only.
+1. Parked notes:
+   - German answers have English labels and summary.
+   - Well-known squares and parks aren't "near" anchors: Boxhagener Platz, Kollwitzplatz, Mauerpark, Tempelhofer Feld (M1 data gap; seen in `evals/lookup_results.md`). Worth fixing before or alongside M5, since the second city will have the same gap.
+   - The plan-cache eval ran 25/37 questions before the daily quota ran out; re-run `evals_cache` on a fresh day if a full table is wanted.
+2. Free-tier limits: ~20 heavy-model requests/day; the cheap model's daily limit also runs out after a couple of full eval runs. Plan eval runs accordingly.
+3. Write the M5 handoff: a second city through config only (consider Overture there), plus the squares/parks anchors if the user wants them in.
