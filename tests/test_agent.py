@@ -71,5 +71,14 @@ def test_sentence_must_hedge_unknowns():
     assert any("implies wifi" in e for e in errs) and any("implies open" in e for e in errs)
 
 
+def test_sentence_cannot_claim_no_or_unasked():
+    recs = {"c": rec("c", wifi="no")}
+    p = PlaceAnswer(place_id="c", sentence="A Vietnamese spot with Wi-Fi, open late.")
+    errs = claim_check(ans(p), {"where": {"area": "Mitte"}, "must_have": []}, recs)
+    assert any("implies wifi" in e for e in errs) and any("implies open" in e for e in errs)
+    ok = PlaceAnswer(place_id="c", sentence="An open-air Vietnamese spot.")
+    assert claim_check(ans(ok), {"where": {"area": "Mitte"}, "must_have": []}, recs) == []
+
+
 def test_empty_answer_fails():
     assert claim_check(ans(), PLAN, RECS) == ["no places in the answer"]

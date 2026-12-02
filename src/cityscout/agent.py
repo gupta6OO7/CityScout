@@ -167,7 +167,7 @@ Return: intro = one neutral line saying what was searched (e.g. "Cafés in Kreuz
 
 Rules: never call a place open, or say it has a feature, unless the record says yes. An unknown value must be said as unknown, e.g. "Wi-Fi not confirmed", "hours not confirmed". Do not mention opening hours you are not given. Write in the language of the question."""
 
-KEYWORDS = {"open": r"\bopen\b|geöffnet|\bopen now\b",
+KEYWORDS = {"open": r"\bopen\b(?!-)|geöffnet",
             "wifi": r"wi-?fi|wlan|internet", "outdoor_seating": r"outdoor|terrace|outside|patio|draußen|terrasse",
             "vegan": r"\bvegan", "vegetarian": r"vegetarian|veggie|vegetarisch",
             "wheelchair": r"wheelchair|accessible|step-free|barrierefrei|rollstuhl"}
@@ -213,8 +213,10 @@ def claim_check(ans: Answer, plan: dict, records: dict):
                 errs.append(f"{p.place_id}: cuisine {c!r} not in record {sorted(known)}")
         text = p.sentence.lower()
         for key, pat in KEYWORDS.items():
-            if f.get(key) == "unknown" and re.search(pat, text) and not re.search(HEDGE, text):
-                errs.append(f"{p.place_id}: sentence implies {key} but record says unknown; say it is not confirmed")
+            # Anything but a recorded yes (unknown, no, or a time that wasn't asked) must not be claimed.
+            if f.get(key) != "yes" and re.search(pat, text) and not re.search(HEDGE, text):
+                errs.append(f"{p.place_id}: sentence implies {key} but the record does not confirm it "
+                            f"({f.get(key) or 'not given'}); remove it or say it is not confirmed")
     return errs
 
 
