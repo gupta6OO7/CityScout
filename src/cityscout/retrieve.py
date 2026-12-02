@@ -143,9 +143,10 @@ def retrieve(conn, city, plan, k=10, stage="hybrid"):
         order = sorted(ids, key=key)
         if stage == "rerank":
             head, tail = order[:RERANK_TOP], order[RERANK_TOP:]
-            rs = list(embed.reranker().rerank(soft, [info[p][1] for p in head]))
-            scores = dict(zip(head, rs))
-            order = sorted(head, key=key) + tail
+            rs = embed.rerank(soft, [info[p][1] for p in head])
+            if rs is not None:   # no key or API error: keep the hybrid order
+                scores = dict(zip(head, rs))
+                order = sorted(head, key=key) + tail
 
     return [Hit(p, info[p][0], float(scores.get(p, 0.0)), info[p][3], info[p][4],
                 round(info[p][2]) if info[p][2] is not None else None) for p in order[:k]]

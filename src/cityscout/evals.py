@@ -71,7 +71,7 @@ def results_md(out, n):
         "# Retrieval eval results", "",
         f"{date.today()} · {n['filters']} filter, {n['cuisine']} cuisine/dish, {n['name']} name queries "
         f"([generated.jsonl](generated.jsonl)) · embeddings `{embed.EMBED_MODEL}` · reranker `{embed.RERANK_MODEL}` "
-        "· latency on CPU, models warm, includes Postgres.", "",
+        "· latency includes the Jina API calls and Postgres.", "",
         "| stage | filters: correct@10 | filters: zero-result | cuisine: recall@10 | cuisine: nDCG@10 "
         "| name: hit@1 | name: MRR | p50 ms | p95 ms |",
         "|---|---|---|---|---|---|---|---|---|",

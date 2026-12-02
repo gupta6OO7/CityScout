@@ -1,6 +1,7 @@
 """The map page: uv run python -m cityscout.web  ->  http://127.0.0.1:8000"""
 from pathlib import Path
 
+import psycopg
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -25,7 +26,11 @@ def index():
 @app.post("/ask")
 def ask(body: AskIn):
     try:
-        r = agent.ask(body.thread_id, body.message)
+        try:
+            r = agent.ask(body.thread_id, body.message)
+        except psycopg.OperationalError:   # serverless: the cached connection went stale while idle
+            agent._graph.cache_clear()
+            r = agent.ask(body.thread_id, body.message)
     except llm.QuotaExhausted:
         return {"answer": "The free daily Gemini quota is used up. Try again tomorrow.", "places": []}
     lf().flush()

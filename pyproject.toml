@@ -3,24 +3,24 @@ name = "cityscout"
 version = "0.1.0"
 description = "Local discovery agent over OpenStreetMap place data"
 requires-python = ">=3.13"
-dependencies = [
-    "osmium>=4.3,<5",
-    "opening-hours-py>=2.1,<3",
+dependencies = [   # what the web app needs (this is what Vercel installs)
     "tzdata",
     "psycopg[binary]>=3.2",
     "python-dotenv>=1.0",
     "pydantic>=2.14.4",
-    "fastembed>=0.9.1",
     "google-genai>=3.6.1",
     "langgraph>=1.2.25",
     "langgraph-checkpoint-postgres>=3.2.1",
     "langfuse>=5.2.0",
     "fastapi>=0.165.0",
-    "uvicorn>=0.55.0",
+    "httpx",
 ]
 
+[project.optional-dependencies]
+ingest = ["osmium>=4.3,<5", "opening-hours-py>=2.1,<3"]   # uv run --extra ingest python -m cityscout.ingest berlin
+
 [dependency-groups]
-dev = ["pytest>=8"]
+dev = ["pytest>=8", "uvicorn>=0.55.0"]
 
 [build-system]
 requires = ["hatchling"]
@@ -31,3 +31,6 @@ packages = ["src/cityscout"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.vercel]
+entrypoint = "src.cityscout.web:app"

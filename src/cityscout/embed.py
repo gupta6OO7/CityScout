@@ -4,14 +4,19 @@ Build/refresh them: uv run python -m cityscout.embed berlin
 Only rows whose document (or the model) changed are re-embedded.
 """
 import hashlib
+import os
 import sys
 import time
-from functools import cache
+
+import httpx
 
 from . import db
 
-EMBED_MODEL = "intfloat/multilingual-e5-small"   # 384 dims; needs "query: " / "passage: " prefixes
-RERANK_MODEL = "jinaai/jina-reranker-v2-base-multilingual"
+# Both via the Jina API (JINA_API_KEY). Gemini's free tier embeds only 1,000 texts a day: too few for 14k places.
+EMBED_MODEL = "jina-embeddings-v5-text-small"          # multilingual, 1024 dims
+DIMS = 1024
+RERANK_MODEL = "jina-reranker-v2-base-multilingual"    # same model M2 ran locally; skipped without a key
+RETRIES = 5
 
 CATEGORY_WORDS = {
     "cafe": "café", "restaurant": "restaurant", "bar": "bar", "pub": "pub", "fast_food": "fast food imbiss",
@@ -33,28 +38,51 @@ def place_doc(name, category, cuisine, attrs):
     return " | ".join(parts)
 
 
-@cache
-def embedder():
-    from fastembed import TextEmbedding
-    from fastembed.common.model_description import ModelSource, PoolingType
-    if EMBED_MODEL not in {m["model"] for m in TextEmbedding.list_supported_models()}:
-        TextEmbedding.add_custom_model(
-            model=EMBED_MODEL, pooling=PoolingType.MEAN, normalization=True,
-            sources=ModelSource(hf=EMBED_MODEL), dim=384, model_file="onnx/model.onnx")
-    return TextEmbedding(EMBED_MODEL)
+def _jina(path, body, timeout):
+    r = httpx.post(f"https://api.jina.ai/v1/{path}", json=body, timeout=timeout,
+                   headers={"Authorization": f"Bearer {os.environ['JINA_API_KEY']}"})
+    r.raise_for_status()
+    return r.json()
 
 
-@cache
-def reranker():
-    from fastembed.rerank.cross_encoder import TextCrossEncoder
-    return TextCrossEncoder(RERANK_MODEL)
+def _embed(texts, task):
+    """Jina embeddings, one vector per text. Retries 429/5xx (rate limits are per minute)."""
+    db.dsn()   # loads .env
+    for attempt in range(RETRIES + 1):
+        try:
+            data = _jina("embeddings", {"model": EMBED_MODEL, "task": task, "dimensions": DIMS, "input": texts},
+                         timeout=60)["data"]
+            return [d["embedding"] for d in sorted(data, key=lambda d: d["index"])]
+        except httpx.HTTPStatusError as e:
+            if attempt == RETRIES or not (e.response.status_code == 429 or e.response.status_code >= 500):
+                raise
+        except httpx.TransportError:
+            if attempt == RETRIES:
+                raise
+        time.sleep(min(60, 5 * 2 ** attempt))
 
 
 def embed_query(text):
-    return next(iter(embedder().embed(["query: " + text])))
+    return _embed([text], "retrieval.query")[0]
 
 
-def sync(conn, city, batch=256):
+def rerank(query, docs):
+    """Jina cross-encoder scores for docs (same order), or None without a key or on any error."""
+    if not os.environ.get("JINA_API_KEY") or not docs:
+        return None
+    try:
+        res = _jina("rerank", {"model": RERANK_MODEL, "query": query, "documents": docs, "return_documents": False},
+                    timeout=4)["results"]
+        scores = [0.0] * len(docs)
+        for x in res:
+            scores[x["index"]] = x["relevance_score"]
+        return scores
+    except (httpx.HTTPError, KeyError, ValueError) as e:
+        print(f"rerank skipped: {e!r}")
+        return None
+
+
+def sync(conn, city, batch=64, pace_s=0.5):
     """Recompute doc + tsvector for every place; embed those whose sha1(model + doc) changed."""
     rows = conn.execute(
         f"SELECT osm_type, osm_id, name, category, cuisine, {', '.join(ATTR_WORDS)}, embed_hash "
@@ -70,7 +98,7 @@ def sync(conn, city, batch=256):
     with conn.cursor() as cur:
         for i in range(0, len(todo), batch):
             chunk = todo[i:i + batch]
-            vecs = embedder().embed(["passage: " + d for _, _, d, _ in chunk], batch_size=batch)
+            vecs = _embed([d for _, _, d, _ in chunk], "retrieval.passage")
             cur.executemany(
                 "UPDATE places SET doc = %s, doc_tsv = to_tsvector('simple', unaccent(%s)), "
                 "embedding = %s::vector, embed_hash = %s WHERE osm_type = %s AND osm_id = %s",
@@ -78,6 +106,7 @@ def sync(conn, city, batch=256):
                  for (t, o, d, h), v in zip(chunk, vecs)])
             conn.commit()
             print(f"  {i + len(chunk)}/{len(todo)}", end="\r")
+            time.sleep(pace_s)   # stay inside the free tier's per-minute limit
     print(f"embedded {len(todo)} in {time.time() - t0:.1f}s")
 
 

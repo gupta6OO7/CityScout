@@ -58,8 +58,15 @@ CREATE INDEX IF NOT EXISTS anchors_name_idx ON anchors (city, norm_name);
 CREATE EXTENSION IF NOT EXISTS unaccent;
 ALTER TABLE places ADD COLUMN IF NOT EXISTS doc        text;
 ALTER TABLE places ADD COLUMN IF NOT EXISTS doc_tsv    tsvector;
-ALTER TABLE places ADD COLUMN IF NOT EXISTS embedding  vector(384);
+ALTER TABLE places ADD COLUMN IF NOT EXISTS embedding  vector(1024);
 ALTER TABLE places ADD COLUMN IF NOT EXISTS embed_hash text;   -- sha1(model + doc) the embedding was made from
+DO $$ BEGIN   -- M5: e5 (384) -> jina-embeddings-v5-text-small (1024); the embed step refills the column
+    IF (SELECT atttypmod FROM pg_attribute WHERE attrelid = 'places'::regclass AND attname = 'embedding') <> 1024 THEN
+        ALTER TABLE places DROP COLUMN embedding;
+        ALTER TABLE places ADD COLUMN embedding vector(1024);
+        UPDATE places SET embed_hash = NULL;
+    END IF;
+END $$;
 CREATE INDEX IF NOT EXISTS places_doc_tsv_idx ON places USING gin (doc_tsv);
 
 -- Agent (M3): fuzzy suggestions when a place name is unknown.
