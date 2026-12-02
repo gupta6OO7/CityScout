@@ -4,199 +4,278 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>CityScout · Berlin</title>
+<title>Forscher · Berlin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  /* Berlin wayfinding: sign yellow on night navy, condensed signage type, mono for data */
+  /* Cozy pixel town: grass, wood, cream dialog boxes, red roofs. Night palette in dark mode. */
   :root {
-    --bg: #eef0ec; --panel: #fbfbf8; --ink: #15233b; --muted: #5d6676; --faint: #9aa1ab;
-    --line: #d9ddd6; --soft: #e8ebe5; --sign: #ffd000; --sign-ink: #15233b;
-    --ok: #13854a; --warn: #c27c00; --err: #c8102e;
-    --u1: #55a822; --u2: #e44613; --u3: #16683d; --u5: #7e5330; --u7: #0098d4; --u8: #224f86;
-    --head: "Barlow Condensed", "Arial Narrow", sans-serif;
-    --body: "Barlow", system-ui, sans-serif;
-    --mono: "JetBrains Mono", ui-monospace, Consolas, monospace;
+    --grass: #6aaa45; --grass2: #62a03f; --wood: #9a5a32; --wood2: #864c29; --edge: #3d2416;
+    --box: #fff4dc; --box2: #f3e2bd; --ink: #3d2416; --muted: #8a6a52;
+    --roof: #c9452f; --roof-ink: #fff4dc; --lamp: #ffcf4a; --water: #4fb6c8;
+    --ok: #3f8a3a; --warn: #d98a1c; --err: #c9452f;
+    --sand: #f2c48d; --side: 440px; --mapH: 38dvh;
+    --pix: "Press Start 2P", ui-monospace, monospace;
+    --term: "VT323", ui-monospace, monospace;
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --bg: #0b1220; --panel: #111a2b; --ink: #e9edf3; --muted: #9aa5b8; --faint: #5f6b80;
-      --line: #23304a; --soft: #182339; --sign-ink: #0b1220;
-      --ok: #4fd08a; --warn: #ffb02e; --err: #ff6b7d;
+      --grass: #1d3a2c; --grass2: #1a3427; --wood: #5b3a26; --wood2: #4e3121; --edge: #0c0f1a;
+      --box: #1f2740; --box2: #182036; --ink: #f4ead2; --muted: #a59a86;
+      --roof: #e0604a; --roof-ink: #0c0f1a; --ok: #7ed37a; --warn: #ffb547; --err: #ff7a66; --sand: #3a3350;
     }
   }
   * { box-sizing: border-box; }
   html, body { height: 100%; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.5 var(--body); -webkit-font-smoothing: antialiased;
-         display: grid; grid-template-columns: minmax(340px, 460px) 1fr; height: 100dvh; overflow: hidden; }
+  body { margin: 0; color: var(--ink); font: 21px/1.2 var(--term); background: var(--edge);
+         display: grid; grid-template-columns: var(--side) 12px 1fr; height: 100dvh; overflow: hidden; }
   button { font: inherit; color: inherit; }
-  .mono { font-family: var(--mono); }
+  svg.px-art { shape-rendering: crispEdges; display: block; }
 
-  /* ---------- side panel */
-  #side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); position: relative; z-index: 2; }
-  .lines { display: flex; height: 5px; flex: none; }
-  .lines i { flex: 1; } .lines i:nth-child(1) { background: var(--u1); } .lines i:nth-child(2) { background: var(--u2); }
-  .lines i:nth-child(3) { background: var(--sign); flex: 2; } .lines i:nth-child(4) { background: var(--u7); } .lines i:nth-child(5) { background: var(--u8); }
-  .lines i:nth-child(6) { background: var(--u5); }
-  header { display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
-  .logo { width: 34px; height: 34px; background: var(--sign); color: var(--sign-ink); display: grid; place-items: center; flex: none;
-          font: 700 19px/1 var(--head); border-radius: 3px; }
-  .brand { font: 700 23px/1 var(--head); letter-spacing: .04em; text-transform: uppercase; }
-  .coords { display: block; font: 400 10.5px/1 var(--mono); color: var(--muted); letter-spacing: .02em; margin-top: 4px; text-transform: none; }
-  #reset { margin-left: auto; border: 1.5px solid var(--ink); background: transparent; border-radius: 3px; padding: 5px 11px;
-           font: 600 14px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; cursor: pointer; }
-  #reset:hover { background: var(--ink); color: var(--panel); }
+  /* notched pixel frame: four offset copies of the box leave the corners cut */
+  .px { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 var(--box2); }
 
-  #log { flex: 1; overflow-y: auto; padding: 20px 20px 8px; scroll-behavior: smooth; }
-  .msg { margin: 0 0 18px; animation: rise .2s ease-out; }
-  @keyframes rise { from { opacity: 0; transform: translateY(4px); } }
-  .kicker { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; display: flex; gap: 8px; align-items: center; }
-  .kicker::before { content: ""; width: 8px; height: 8px; background: var(--sign); }
-  .user .q { border-left: 3px solid var(--sign); padding: 2px 0 2px 12px; font-weight: 600; font-size: 17px; line-height: 1.35; }
+  /* ---------- side panel: a patch of grass */
+  #side { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; z-index: 2;
+          background-color: var(--grass);
+          background-image: conic-gradient(var(--grass2) 25%, transparent 0 50%, var(--grass2) 0 75%, transparent 0);
+          background-size: 16px 16px; }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #fff4dc;
+           background: repeating-linear-gradient(180deg, var(--wood) 0 10px, var(--wood2) 10px 12px);
+           border-bottom: 4px solid var(--edge); }
+  .logo { width: 36px; height: 36px; flex: none; }
+  .brand { font: 18px/1 var(--pix); text-shadow: 2px 2px 0 var(--edge); }
+  .coords { display: block; font: 18px/1 var(--term); opacity: .85; margin-top: 7px; letter-spacing: .02em; text-shadow: none; }
+  .btn { border: 0; background: var(--box); color: var(--ink); padding: 6px 12px; cursor: pointer; margin: 3px;
+         font: 20px/1.05 var(--term); transition: transform .05s; }
+  .btn:hover { background: var(--lamp); color: #3d2416; }
+  .btn:active { transform: translateY(2px); }
+  #reset { margin-left: auto; }
+
+  #log { flex: 1; overflow-y: auto; padding: 18px 18px 8px; }
+  .msg { margin: 0 3px 20px; animation: pop .18s steps(3); }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+  .user { display: flex; justify-content: flex-end; }
+  .user .q { background: var(--water); color: #10323a; padding: 8px 12px; max-width: 85%; font-weight: 500; }
+  @media (prefers-color-scheme: dark) { .user .q { background: #2f6f7a; color: #eafcff; } }
+  .user .q { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.15); }
+  .dialog { background: var(--box); padding: 12px 14px 14px; }
+  .who { font: 18px/1 var(--term); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .who::before { content: ""; width: 8px; height: 8px; background: var(--roof); box-shadow: 0 0 0 2px var(--edge); }
   .bot p { margin: 0 0 10px; }
   .bot p:last-child { margin-bottom: 0; }
-  .bot .note { font: 12px/1.5 var(--mono); color: var(--muted); border-top: 1px dashed var(--line); padding-top: 10px; margin-top: 12px; }
-  .notice { border-left: 3px solid var(--warn); background: var(--soft); padding: 10px 14px; }
-  .notice .kicker::before { background: var(--warn); }
-  .notice.err { border-color: var(--err); } .notice.err .kicker::before { background: var(--err); }
+  .bot .note { font: 18px/1.2 var(--term); color: var(--muted); border-top: 3px dotted var(--box2); padding-top: 8px; margin-top: 12px; }
+  .notice .who::before { background: var(--warn); }
+  .notice.err .who::before { background: var(--err); }
+  .notice.err { background: color-mix(in srgb, var(--box) 85%, var(--err)); }
 
-  /* answer list: one card per place, numbered like its pin */
-  .places { list-style: none; margin: 12px 0; padding: 0; border-top: 1px solid var(--line); }
-  .place { display: grid; grid-template-columns: 28px 1fr; gap: 0 14px; padding: 14px 10px 14px 6px; border-bottom: 1px solid var(--line);
-           border-left: 3px solid transparent; transition: background .12s, border-color .12s; }
+  /* answer list: one card per place, numbered like its signpost */
+  .places { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; gap: 12px; }
+  .place { display: grid; grid-template-columns: 28px 1fr; gap: 0 12px; padding: 10px 12px; background: var(--box2); margin: 0 3px;
+           box-shadow: 0 -3px 0 var(--box2), 0 3px 0 var(--box2), -3px 0 0 var(--box2), 3px 0 0 var(--box2); }
   .live .place { cursor: pointer; }
-  .live .place:hover, .place.on { background: var(--soft); border-left-color: var(--sign); }
-  .num { width: 28px; height: 28px; border-radius: 3px; background: var(--soft); color: var(--muted); font: 700 16px/1 var(--head);
-         display: grid; place-items: center; }
-  .live .num { background: var(--sign); color: var(--sign-ink); }
-  .pname { font: 700 19px/1.15 var(--head); letter-spacing: .01em; }
-  .meta { display: block; font: 11.5px/1.4 var(--mono); color: var(--muted); margin-top: 3px; }
-  .sent { grid-column: 2; margin-top: 6px; }
-  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; }
-  .tag { font: 11.5px/1.4 var(--mono); color: var(--muted); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
-  .tag::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
-  .tag.warn::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
+  .live .place:hover, .place.on { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); background: color-mix(in srgb, var(--box2) 70%, var(--lamp)); }
+  .num { width: 26px; height: 26px; background: var(--muted); color: var(--box); font: 24px/1 var(--term);
+         display: grid; place-items: center; box-shadow: 0 0 0 2px var(--edge); margin-top: 2px; }
+  .live .num { background: var(--roof); color: var(--roof-ink); }
+  .place.on .num { background: var(--lamp); color: #3d2416; }
+  .pname { font: 12px/1.5 var(--pix); }
+  .meta { display: block; font: 18px/1.1 var(--term); color: var(--muted); margin-top: 2px; }
+  .sent { grid-column: 2; margin-top: 4px; }
+  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
+  .tag { font: 18px/1.1 var(--term); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .tag::before { content: ""; width: 8px; height: 8px; background: var(--ok); box-shadow: 0 0 0 2px var(--edge); }
+  .tag.warn::before { background: transparent; box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 2px var(--edge); }
 
-  /* clarify options and example questions */
-  .opts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-  .opts button, .chip { border: 1.5px solid var(--line); background: var(--panel); border-radius: 3px; padding: 7px 12px; cursor: pointer; text-align: left;
-                        font-weight: 500; transition: border-color .12s, background .12s; }
-  .opts button:hover, .chip:hover { border-color: var(--ink); }
-  .opts.used button { opacity: .4; pointer-events: none; }
-  .opts.used button.picked { opacity: 1; background: var(--sign); color: var(--sign-ink); border-color: var(--sign); }
+  /* clarify options and example quests */
+  .opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .opts .btn { background: var(--box2); }
+  .opts.used .btn { opacity: .45; pointer-events: none; }
+  .opts.used .btn.picked { opacity: 1; background: var(--lamp); color: #3d2416; }
 
   /* empty state */
-  #empty { padding: 26px 2px 0; }
-  #empty h1 { font: 700 46px/.95 var(--head); text-transform: uppercase; letter-spacing: .005em; margin: 0 0 14px; }
-  #empty h1 span { background: var(--sign); color: var(--sign-ink); padding: 0 8px; display: inline-block; margin-top: 6px; }
-  #empty p { color: var(--muted); margin: 0 0 24px; max-width: 36ch; }
-  #empty .chips { display: flex; flex-direction: column; gap: 0; border-top: 1px solid var(--line); }
-  #empty .chip { border: 0; border-bottom: 1px solid var(--line); border-radius: 0; padding: 11px 4px; display: flex; gap: 12px; align-items: baseline; background: transparent; }
-  #empty .chip::before { content: "→"; font-family: var(--mono); color: var(--muted); }
-  #empty .chip:hover { background: var(--soft); }
-  #empty .chip:hover::before { color: var(--ink); }
+  #empty .scene { display: flex; align-items: flex-end; gap: 4px; margin: 0 0 -3px 10px; }
+  #empty h1 { font: 17px/1.6 var(--pix); margin: 2px 0 10px; }
+  #empty h1 span { color: var(--roof); }
+  #empty p { margin: 0 0 14px; }
+  #empty .quests { display: grid; gap: 10px; margin-top: 8px; }
+  #empty .chip { text-align: left; padding: 9px 12px; background: var(--box2); display: flex; gap: 10px; align-items: baseline; }
+  #empty .chip::before { content: "▶"; font-size: 10px; color: var(--roof); }
+  #empty .chip:hover { background: var(--lamp); color: #3d2416; }
+  #empty .chip:hover::before { color: #3d2416; }
 
-  /* loading */
-  .loading { font: 500 12px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
-  .track { height: 4px; background: var(--soft); margin-top: 10px; overflow: hidden; position: relative; max-width: 240px; }
-  .track::after { content: ""; position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, var(--u1), var(--sign), var(--u7));
-                  animation: ride 1.3s ease-in-out infinite; }
-  @keyframes ride { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+  /* loading: a filling pixel bar */
+  .loading { font: 20px/1 var(--term); text-transform: uppercase; letter-spacing: .05em; }
+  .loading::after { content: "▮"; animation: caret 1s steps(1) infinite; margin-left: 2px; }
+  @keyframes caret { 50% { opacity: 0; } }
+  .bar { height: 14px; margin-top: 10px; max-width: 220px; background: var(--box2); box-shadow: 0 0 0 3px var(--edge); position: relative; overflow: hidden; }
+  .bar::after { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 0; animation: fill 2.4s steps(10) infinite;
+                background: repeating-linear-gradient(90deg, var(--ok) 0 16px, transparent 16px 20px); }
+  @keyframes fill { to { width: calc(100% - 4px); } }
 
-  /* composer */
-  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
-  .box { display: flex; align-items: stretch; border: 1.5px solid var(--ink); border-radius: 3px; background: var(--panel); transition: box-shadow .12s; }
-  .box:focus-within { box-shadow: 0 0 0 3px var(--sign); }
-  #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 11px 12px; outline: none; }
-  #q::placeholder { color: var(--faint); }
-  #go { border: 0; background: var(--sign); color: var(--sign-ink); padding: 0 14px; display: flex; align-items: center; gap: 6px; cursor: pointer; flex: none;
-        font: 700 15px/1 var(--head); letter-spacing: .08em; text-transform: uppercase; }
-  #go:disabled { background: var(--soft); color: var(--faint); cursor: default; }
-  .fine { font: 10.5px/1 var(--mono); color: var(--faint); margin-top: 9px; letter-spacing: .02em; }
+  /* composer: a sign at the bottom */
+  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); background: repeating-linear-gradient(180deg, var(--wood) 0 10px, var(--wood2) 10px 12px);
+         border-top: 4px solid var(--edge); }
+  .box { display: flex; align-items: stretch; gap: 10px; }
+  .field { flex: 1; min-width: 0; margin: 3px; background: var(--box); display: flex; }
+  #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 9px 10px; outline: none; }
+  #q::placeholder { color: var(--muted); }
+  .field:focus-within { background: color-mix(in srgb, var(--box) 85%, var(--lamp)); }
+  #go { background: var(--roof); color: var(--roof-ink); padding: 0 16px; letter-spacing: .04em; }
+  #go:hover { background: var(--lamp); color: #3d2416; }
+  #go:disabled { background: var(--box2); color: var(--muted); cursor: default; transform: none; }
+  .fine { font: 17px/1 var(--term); color: #fff4dc; opacity: .8; margin-top: 10px; }
 
-  /* ---------- map */
-  #map { height: 100%; background: var(--bg); }
+  /* ---------- the draggable divider: a wooden post */
+  #grip { background: repeating-linear-gradient(90deg, var(--wood2) 0 3px, var(--wood) 3px 9px, var(--wood2) 9px 12px);
+          border-left: 3px solid var(--edge); border-right: 3px solid var(--edge); cursor: col-resize; position: relative; z-index: 3;
+          touch-action: none; display: grid; place-items: center; }
+  #grip::after { content: ""; width: 4px; height: 28px;
+                 background: repeating-linear-gradient(180deg, var(--lamp) 0 4px, transparent 4px 8px); }
+  #grip:hover::after, #grip.drag::after, #grip:focus-visible::after { background: repeating-linear-gradient(180deg, #fff4dc 0 4px, transparent 4px 8px); }
+  #grip:focus-visible { outline: none; }
+  body.dragging { cursor: col-resize; user-select: none; }
+  body.dragging #map { pointer-events: none; }
+
+  /* ---------- map: chunky pixels */
+  #map { height: 100%; background: var(--water); min-width: 0; }
   .leaflet-container { font: inherit; }
-  .leaflet-tile-pane { filter: grayscale(.75) contrast(.95) brightness(1.04); }
-  @media (prefers-color-scheme: dark) {
-    .leaflet-tile-pane { filter: invert(1) hue-rotate(200deg) saturate(.45) brightness(.78) contrast(.95); }
-  }
-  .pin { width: 28px; height: 28px; border-radius: 3px; background: var(--sign); color: var(--sign-ink); border: 2px solid var(--sign-ink);
-         box-shadow: 2px 2px 0 rgba(21,35,59,.35); display: grid; place-items: center; font: 700 16px/1 var(--head); transition: transform .12s; }
-  .pin.on { transform: scale(1.25); background: var(--sign-ink); color: var(--sign); border-color: var(--sign); }
+  .leaflet-tile { image-rendering: pixelated; }
+  .leaflet-tile-pane { filter: saturate(1.35) contrast(1.05) sepia(.12); }
+  @media (prefers-color-scheme: dark) { .leaflet-tile-pane { filter: brightness(.5) saturate(.8) sepia(.35) hue-rotate(175deg) contrast(1.1); } }
+  .pin { position: relative; width: 26px; height: 26px; background: var(--roof); color: var(--roof-ink); display: grid; place-items: center;
+         font: 24px/1 var(--term); box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.2); }
+  .pin::after { content: ""; position: absolute; left: 10px; top: 29px; width: 6px; height: 9px; background: #6b3f22; box-shadow: 0 0 0 2px var(--edge); }
+  .pin.on { background: var(--lamp); color: #3d2416; animation: hop .5s steps(2) infinite alternate; }
+  @keyframes hop { to { transform: translateY(-5px); } }
   .leaflet-marker-icon.on-top { z-index: 10000 !important; }
-  .leaflet-popup-content-wrapper { background: var(--panel); color: var(--ink); border-radius: 3px; border-top: 4px solid var(--sign); box-shadow: 0 6px 20px rgba(0,0,0,.2); }
-  .leaflet-popup-tip { background: var(--panel); }
-  .leaflet-popup-content { margin: 12px 16px 14px; line-height: 1.45; min-width: 190px; }
-  .leaflet-container a.leaflet-popup-close-button { color: var(--faint); }
-  .pop-cat { font: 500 10.5px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
-  .pop-name { font: 700 20px/1.1 var(--head); margin-top: 5px; }
-  .pop-addr { font: 12px/1.4 var(--mono); color: var(--muted); margin-top: 4px; }
-  .leaflet-popup-content .tags { margin-top: 10px; }
-  .leaflet-touch .leaflet-bar { border: 1.5px solid var(--ink); border-radius: 3px; overflow: hidden; }
-  .leaflet-bar a { background: var(--panel); color: var(--ink); border-color: var(--line) !important; font-family: var(--mono); }
-  .leaflet-bar a:hover { background: var(--sign); color: var(--sign-ink); }
-  .leaflet-control-attribution { background: color-mix(in srgb, var(--panel) 85%, transparent) !important; color: var(--muted); font: 10.5px var(--mono); }
+  .leaflet-popup-content-wrapper { background: var(--box); color: var(--ink); border-radius: 0;
+         box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), 6px 6px 0 rgba(0,0,0,.25); }
+  .leaflet-popup-tip { background: var(--box); box-shadow: 3px 3px 0 var(--edge); border-radius: 0; }
+  .leaflet-popup-content { margin: 10px 14px 12px; line-height: 1.4; min-width: 190px; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--muted); font: 20px var(--term); }
+  .pop-cat { font: 17px/1 var(--term); text-transform: uppercase; color: var(--muted); letter-spacing: .05em; }
+  .pop-name { font: 12px/1.5 var(--pix); margin-top: 6px; }
+  .pop-addr { font: 18px/1.1 var(--term); color: var(--muted); margin-top: 2px; }
+  .leaflet-popup-content .tags { margin-top: 8px; }
+  .leaflet-touch .leaflet-bar { border: 0; border-radius: 0; margin: 0 14px 18px 0;
+         box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); }
+  .leaflet-touch .leaflet-bar a { background: var(--box); color: var(--ink); border-radius: 0 !important; border-bottom: 3px solid var(--edge); font: 26px/30px var(--term); }
+  .leaflet-touch .leaflet-bar a:last-child { border-bottom: 0; }
+  .leaflet-touch .leaflet-bar a:hover { background: var(--lamp); color: #3d2416; }
+  .leaflet-control-attribution { background: var(--box) !important; color: var(--muted); font: 15px var(--term); }
   .leaflet-control-attribution a { color: var(--muted); }
 
-  /* ---------- phone: map on top, chat below */
+  /* ---------- phone: map on top, a horizontal post, then the chat */
   @media (max-width: 760px) {
-    body { grid-template-columns: 1fr; grid-template-rows: 38dvh 1fr; }
-    #map { grid-row: 1; }
-    #side { grid-row: 2; border-right: 0; }
-    header { padding: 10px 16px; }
-    #log { padding: 16px 16px 4px; }
-    #empty { padding-top: 6px; }
-    #empty h1 { font-size: 38px; }
-    #empty p { margin-bottom: 16px; }
+    body { grid-template-columns: 1fr; grid-template-rows: var(--mapH) 12px 1fr; }
+    #map { grid-row: 1; } #grip { grid-row: 2; } #side { grid-row: 3; }
+    #grip { cursor: row-resize; border: 0; border-top: 3px solid var(--edge); border-bottom: 3px solid var(--edge);
+            background: repeating-linear-gradient(180deg, var(--wood2) 0 2px, var(--wood) 2px 4px); }
+    #grip::after { width: 28px; height: 3px; background: repeating-linear-gradient(90deg, var(--lamp) 0 4px, transparent 4px 8px); }
+    body.dragging { cursor: row-resize; }
+    header { padding: 8px 14px; } .brand { font-size: 15px; }
+    #log { padding: 14px 14px 4px; }
     .fine { display: none; }
   }
 </style>
 </head>
 <body>
 <aside id="side">
-  <div class="lines" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i></div>
   <header>
-    <div class="logo" aria-hidden="true">CS</div>
-    <div class="brand">CityScout<span class="coords">Berlin · 52.52°N 13.40°E</span></div>
-    <button id="reset" type="button">New search</button>
+    <div class="logo" data-art="glass" aria-hidden="true"></div>
+    <div class="brand">FORSCHER<span class="coords">Berlin · 52.52°N 13.40°E</span></div>
+    <button id="reset" class="btn px" type="button">New quest</button>
   </header>
   <div id="log" aria-live="polite"></div>
   <form id="f">
     <div class="box">
-      <input id="q" placeholder="Where do you want to eat or drink?" autocomplete="off" aria-label="Your question">
-      <button id="go" aria-label="Ask" disabled>Go
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="square"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
-      </button>
+      <div class="field px"><input id="q" placeholder="What are you hungry for?" autocomplete="off" aria-label="Your question"></div>
+      <button id="go" class="btn px" aria-label="Ask" disabled>GO ▶</button>
     </div>
     <div class="fine">Every claim is checked against OpenStreetMap data.</div>
   </form>
 </aside>
+<div id="grip" role="separator" aria-label="Resize map and chat" tabindex="0"></div>
 <div id="map"></div>
 
 <template id="empty-tpl">
   <div id="empty">
-    <h1>Where to<br><span>next?</span></h1>
-    <p>Ask in plain words for food and drink in Berlin. Every claim is checked against OpenStreetMap, and anything it can't confirm is marked.</p>
-    <div class="kicker">Try asking</div>
-    <div class="chips">
-      <button class="chip">Quiet café open now in Kreuzberg with Wi-Fi</button>
-      <button class="chip">Vegan dinner near Kottbusser Tor, open Wednesday 20:00</button>
-      <button class="chip">A cosy bar with outdoor seating in Neukölln</button>
+    <div class="scene" aria-hidden="true"><div data-art="tree"></div><div data-art="house"></div><div data-art="tree"></div></div>
+    <div class="dialog px">
+      <h1>Where to next, <span>Forscher?</span></h1>
+      <p>Ask for food and drink in Berlin. Every claim is checked against OpenStreetMap, and anything it can't confirm is marked.</p>
+      <div class="who">Pick a quest</div>
+      <div class="quests">
+        <button class="btn px chip">Quiet café open now in Kreuzberg with Wi-Fi</button>
+        <button class="btn px chip">Vegan dinner near Kottbusser Tor, open Wednesday 20:00</button>
+        <button class="btn px chip">A cosy bar with outdoor seating in Neukölln</button>
+      </div>
     </div>
   </div>
 </template>
 
 <script>
+// ---------- tiny pixel art: one character per pixel
+const ART = {
+  glass: {c: {k: "#3d2416", g: "#9fe3ee", w: "#ffffff", b: "#c98a4b"}, rows: [
+    "...kkkk.....", "..kggggk....", ".kgwwgggk...", ".kgwggggk...", ".kggggggk...", ".kggggggk...",
+    "..kggggk....", "...kkkkbb...", ".......bbb..", "........bbb.", ".........bbk", "..........k."]},
+  tree: {c: {g: "#4f9a3c", d: "#2f6b2f", t: "#7a4a2a", k: "#1e3b1e"}, rows: [
+    "....k.....", "...kgk....", "..kgggk...", "..kgdgk...", ".kggggdk..", "..kgggk...", ".kgdgggk..",
+    "kggggggdk.", ".kkkkkkk..", "....t.....", "....t....."]},
+  house: {c: {r: "#c9452f", R: "#9c3322", k: "#3d2416", w: "#fff4dc", d: "#7a4a2a", b: "#9fe3ee"}, rows: [
+    "......kk......", ".....kRRk.....", "....kRrrRk....", "...kRrrrrRk...", "..kRrrrrrrRk..", ".kRrrrrrrrrRk.",
+    "kkkkkkkkkkkkkk", ".kwwwwwwwwwwk.", ".kwbbwwddwwwk.", ".kwbbwwddwbbk.", ".kwwwwwddwbbk.", ".kkkkkkkkkkkk."]},
+};
+function pixelArt(name, scale = 3) {
+  const a = ART[name], h = a.rows.length, w = a.rows[0].length;
+  let rects = "";
+  a.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (a.c[ch]) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${a.c[ch]}"/>`; }));
+  return `<svg class="px-art" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}">${rects}</svg>`;
+}
+const drawArt = root => root.querySelectorAll("[data-art]").forEach(el => el.innerHTML = pixelArt(el.dataset.art, el.dataset.art === "glass" ? 3 : 4));
+drawArt(document);
+
+// ---------- map: zoom-1 tiles drawn at double size, so every pixel is chunky
 const map = L.map("map", {zoomControl: false}).setView([52.5, 13.41], 12);
 L.control.zoom({position: "bottomright"}).addTo(map);
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {   // muted by CSS, inverted in dark mode
-  maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+  tileSize: 512, zoomOffset: -1, minZoom: 2, maxZoom: 19, maxNativeZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
 
+// ---------- draggable divider between map and chat (remembered across visits)
+const root = document.documentElement, grip = document.getElementById("grip");
+const phone = matchMedia("(max-width: 760px)");
+function setSize(px) {
+  if (phone.matches) { px = Math.max(120, Math.min(innerHeight - 240, px)); root.style.setProperty("--mapH", px + "px"); localStorage.mapH = px; }
+  else { px = Math.max(300, Math.min(innerWidth - 260, px)); root.style.setProperty("--side", px + "px"); localStorage.side = px; }
+  map.invalidateSize();
+}
+function restoreSize() {
+  root.style.removeProperty("--side"); root.style.removeProperty("--mapH");
+  const v = phone.matches ? localStorage.mapH : localStorage.side;
+  if (v) setSize(+v); else map.invalidateSize();
+}
+grip.addEventListener("pointerdown", e => {
+  grip.setPointerCapture(e.pointerId); grip.classList.add("drag"); document.body.classList.add("dragging");
+});
+grip.addEventListener("pointermove", e => { if (grip.hasPointerCapture(e.pointerId)) setSize(phone.matches ? e.clientY - 6 : e.clientX - 6); });
+grip.addEventListener("pointerup", () => { grip.classList.remove("drag"); document.body.classList.remove("dragging"); });
+grip.addEventListener("dblclick", () => { delete localStorage[phone.matches ? "mapH" : "side"]; restoreSize(); });
+grip.addEventListener("keydown", e => {
+  const d = {ArrowLeft: -24, ArrowUp: -24, ArrowRight: 24, ArrowDown: 24}[e.key]; if (!d) return;
+  e.preventDefault();
+  setSize((phone.matches ? $("map").offsetHeight : $("side").offsetWidth) + d);
+});
+phone.addEventListener("change", restoreSize);
+restoreSize();
+
+// ---------- chat
 const pins = L.layerGroup().addTo(map);
 let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
 let busy = false, markers = [];
@@ -206,7 +285,7 @@ function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": 
 function inline(s) { return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;])/g, "$1<i>$2</i>"); }
 const isWarn = t => /not confirmed|unknown|last checked|closed|no /i.test(t);
 const tags = list => list.length ? `<div class="tags">${list.map(t => `<span class="tag${isWarn(t) ? " warn" : ""}">${esc(t)}</span>`).join("")}</div>` : "";
-const kicker = t => `<div class="kicker">${t}</div>`;
+const who = t => `<div class="who">${t}</div>`;
 
 // One answer line: "**Name** (address, 350 m) — sentence _(label, label)_"
 function placeItem(line, i) {
@@ -235,7 +314,7 @@ function add(cls, html) {
   log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
 }
 
-// list <-> marker linking, for the newest answer only
+// list <-> signpost linking, for the newest answer only
 function highlight(i, on) {
   document.querySelectorAll(".live .place").forEach(el => el.classList.toggle("on", on && +el.dataset.i === i));
   markers.forEach((mk, j) => {
@@ -249,9 +328,9 @@ function showPlaces(places, bubble) {   // a reply without places keeps the last
   document.querySelectorAll(".live").forEach(el => el.classList.remove("live"));
   bubble.classList.add("live");
   markers = places.map((p, i) => {
-    const icon = L.divIcon({className: "", html: `<div class="pin">${i + 1}</div>`, iconSize: [28, 28], iconAnchor: [14, 14], popupAnchor: [0, -16]});
+    const icon = L.divIcon({className: "", html: `<div class="pin">${i + 1}</div>`, iconSize: [26, 40], iconAnchor: [13, 40], popupAnchor: [0, -40]});
     const mk = L.marker([p.lat, p.lon], {icon, riseOnHover: true}).addTo(pins).bindPopup(
-      `<div class="pop-cat">${i + 1} · ${esc((p.category || "place").replace(/_/g, " "))}</div><div class="pop-name">${esc(p.name || "Unnamed")}</div>`
+      `<div class="pop-cat">#${i + 1} · ${esc((p.category || "place").replace(/_/g, " "))}</div><div class="pop-name">${esc(p.name || "Unnamed")}</div>`
       + (p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : "") + tags(p.labels || []));
     mk.on("mouseover", () => highlight(i, true)).on("mouseout", () => highlight(i, false))
       .on("click", () => bubble.querySelector(`.place[data-i="${i}"]`)?.scrollIntoView({block: "nearest", behavior: "smooth"}));
@@ -266,12 +345,12 @@ function showPlaces(places, bubble) {   // a reply without places keeps the last
   map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lon])), {padding: [60, 60], maxZoom: 16});
 }
 
-const STEPS = ["Reading your question", "Searching OpenStreetMap", "Checking every claim"];
+const STEPS = ["Reading your question", "Exploring the map", "Checking every claim"];
 async function send(text) {
   if (busy) return;
   busy = true; go.disabled = true;
-  const asked = add("user", kicker("You asked") + `<div class="q">${esc(text)}</div>`);
-  const bubble = add("bot", `<div class="loading"><span class="step">${STEPS[0]}</span>…</div><div class="track"></div>`);
+  const asked = add("user", `<div class="q">${esc(text)}</div>`);
+  const bubble = add("bot", `<div class="dialog px">${who("Forscher")}<div class="loading"><span class="step">${STEPS[0]}</span></div><div class="bar"></div></div>`);
   let s = 0; const tick = setInterval(() => { const el = bubble.querySelector(".step"); if (el) el.textContent = STEPS[++s % STEPS.length]; }, 2200);
   try {
     const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
@@ -279,20 +358,22 @@ async function send(text) {
     if (!r.ok) throw new Error(`The server answered ${r.status}.`);
     const a = await r.json();
     const places = a.places || [];
-    if (places.length) bubble.innerHTML = kicker(`${places.length} places found`) + render(a.answer);
-    else if (a.options?.length) bubble.innerHTML = kicker("One question first") + render(a.answer);
-    else bubble.innerHTML = `<div class="notice">${kicker("Notice")}${render(a.answer)}</div>`;
+    let head = "Forscher", cls = "dialog px";
+    if (places.length) head = `Found ${places.length} places`;
+    else if (a.options?.length) head = "One question first";
+    else { head = "Notice"; cls += " notice"; }
+    bubble.innerHTML = `<div class="${cls}">${who(head)}${render(a.answer)}</div>`;
     if (a.options?.length) {
       const box = document.createElement("div"); box.className = "opts";
       for (const o of a.options) {
-        const b = document.createElement("button"); b.type = "button"; b.textContent = o;
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn px"; b.textContent = o;
         b.onclick = () => { box.classList.add("used"); b.classList.add("picked"); send(o); }; box.appendChild(b);
       }
-      bubble.appendChild(box);
+      bubble.firstElementChild.appendChild(box);
     }
     showPlaces(places, bubble);
   } catch (e) {
-    bubble.innerHTML = `<div class="notice err">${kicker("Error")}Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div>`;
+    bubble.innerHTML = `<div class="dialog px notice err">${who("Error")}Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div>`;
   } finally {
     clearInterval(tick); busy = false; go.disabled = !q.value.trim();
     log.scrollTop = Math.min(log.scrollHeight, asked.offsetTop - log.offsetTop - 12);   // answer reads from its top
@@ -300,7 +381,7 @@ async function send(text) {
 }
 
 function empty() {
-  log.innerHTML = ""; log.appendChild($("empty-tpl").content.cloneNode(true));
+  log.innerHTML = ""; log.appendChild($("empty-tpl").content.cloneNode(true)); drawArt(log);
   log.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.textContent));
 }
 q.oninput = () => { go.disabled = busy || !q.value.trim(); };
