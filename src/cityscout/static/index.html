@@ -2,88 +2,487 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CityScout</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Forscher · Berlin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Press+Start+2P&family=VT323&display=swap">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <style>
-  body { margin: 0; font: 15px/1.45 system-ui, sans-serif; display: grid; grid-template-columns: minmax(320px, 440px) 1fr; height: 100vh; }
-  #side { display: flex; flex-direction: column; border-right: 1px solid #ddd; min-height: 0; }
-  #log { flex: 1; overflow-y: auto; padding: 12px; }
-  .msg { margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; }
-  .user { background: #e8f0fe; margin-left: 40px; }
-  .bot { background: #f4f4f4; }
-  .bot ul { padding-left: 18px; margin: 6px 0; }
-  .opts button { display: block; margin: 6px 0 0; padding: 6px 10px; cursor: pointer; text-align: left; }
-  form { display: flex; gap: 6px; padding: 10px; border-top: 1px solid #ddd; }
-  input { flex: 1; padding: 8px; font: inherit; }
-  #map { height: 100vh; }
-  .new { font-size: 12px; padding: 6px 12px; color: #555; }
+  /* Sunny pixel town: bright grass, warm wood, cream dialog boxes. Night palette in dark mode. */
+  :root {
+    --grass: #86d64f; --grass2: #7bcb46; --wood: #c97a43; --wood2: #b0653a; --edge: #4a2a1a;
+    --box: #fffaf0; --box2: #ffefcf; --ink: #3d2416; --muted: #93705a;
+    --roof: #ff5a3c; --lamp: #ffd23a; --water: #5ad4ea; --water-ink: #0f3a44;
+    --ok: #22a83c; --warn: #f08c00; --err: #e5383b;
+    --side: 440px; --mapH: 38dvh;
+    --pix: "Press Start 2P", ui-monospace, monospace;
+    --term: "VT323", ui-monospace, monospace;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --grass: #24503a; --grass2: #214a35; --wood: #6b4429; --wood2: #5c3a23; --edge: #0c0f1a;
+      --box: #232d4d; --box2: #1c2540; --ink: #f6eedb; --muted: #a9a08e;
+      --water: #2f8fa3; --water-ink: #effcff; --ok: #6fe07a; --warn: #ffb547; --err: #ff7a66;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body { margin: 0; color: var(--ink); font: 21px/1.2 var(--term); background: var(--edge);
+         display: grid; grid-template-columns: var(--side) 12px 1fr; height: 100dvh; overflow: hidden; }
+  button { font: inherit; color: inherit; }
+  svg.px-art { shape-rendering: crispEdges; display: block; }
+
+  /* notched pixel frame: four offset copies of the box leave the corners cut */
+  .px { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 var(--box2); }
+
+  /* ---------- side panel: a patch of grass */
+  #side { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; z-index: 2;
+          background-color: var(--grass);
+          background-image: conic-gradient(var(--grass2) 25%, transparent 0 50%, var(--grass2) 0 75%, transparent 0);
+          background-size: 16px 16px; }
+  .plank { background: repeating-linear-gradient(180deg, var(--wood) 0 10px, var(--wood2) 10px 12px); }
+  header { display: flex; align-items: center; gap: 12px; padding: 12px 16px; color: #fffaf0; border-bottom: 4px solid var(--edge); }
+  .logo { width: 36px; height: 36px; flex: none; }
+  .brand { font: 18px/1 var(--pix); text-shadow: 2px 2px 0 var(--edge); }
+  .coords { display: block; font: 18px/1 var(--term); opacity: .9; margin-top: 7px; letter-spacing: .02em; text-shadow: none; }
+  .btn { border: 0; background: var(--box); color: var(--ink); padding: 6px 12px; cursor: pointer; margin: 3px;
+         font: 20px/1.05 var(--term); transition: transform .05s; }
+  .btn:hover { background: var(--lamp); color: #3d2416; }
+  .btn:active { transform: translateY(2px); }
+  #reset { margin-left: auto; }
+
+  #log { flex: 1; overflow-y: auto; padding: 18px 18px 8px; }
+  .msg { margin: 0 3px 20px; animation: pop .18s steps(3); }
+  @keyframes pop { from { opacity: 0; transform: translateY(6px); } }
+  .user { display: flex; justify-content: flex-end; }
+  .user .q { background: var(--water); color: var(--water-ink); padding: 8px 12px; max-width: 85%;
+             box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.12); }
+  .dialog { background: var(--box); padding: 12px 14px 14px; }
+  .who { font: 18px/1 var(--term); color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; display: flex; align-items: center; gap: 6px; }
+  .who::before { content: ""; width: 8px; height: 8px; background: var(--roof); box-shadow: 0 0 0 2px var(--edge); }
+  .bot p { margin: 0 0 10px; }
+  .bot p:last-child { margin-bottom: 0; }
+  .bot .note { font: 18px/1.2 var(--term); color: var(--muted); border-top: 3px dotted var(--box2); padding-top: 8px; margin-top: 12px; }
+  .notice .who::before { background: var(--warn); }
+  .notice.err .who::before { background: var(--err); }
+  .notice.err { background: color-mix(in srgb, var(--box) 85%, var(--err)); }
+
+  /* answer list: each place gets its own colour, shared with its signpost */
+  .places { list-style: none; margin: 12px 0 4px; padding: 0; display: grid; gap: 12px; }
+  .place { display: grid; grid-template-columns: 28px 1fr; gap: 0 12px; padding: 10px 12px; background: var(--box2); margin: 0 3px;
+           box-shadow: 0 -3px 0 var(--box2), 0 3px 0 var(--box2), -3px 0 0 var(--box2), 3px 0 0 var(--box2); }
+  .live .place { cursor: pointer; }
+  .live .place:hover, .place.on { box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge);
+                                  background: color-mix(in srgb, var(--box2) 75%, var(--c)); }
+  .num { width: 26px; height: 26px; background: var(--muted); color: #fff; font: 24px/1 var(--term);
+         display: grid; place-items: center; box-shadow: 0 0 0 2px var(--edge); margin-top: 2px; text-shadow: 2px 2px 0 rgba(0,0,0,.3); }
+  .live .num { background: var(--c); }
+  .pname { font: 12px/1.5 var(--pix); }
+  .meta { display: block; font: 18px/1.1 var(--term); color: var(--muted); margin-top: 2px; }
+  .sent { grid-column: 2; margin-top: 4px; }
+  .tags { grid-column: 2; display: flex; flex-wrap: wrap; gap: 2px 14px; margin-top: 6px; }
+  .tag { font: 18px/1.1 var(--term); white-space: nowrap; display: inline-flex; align-items: center; gap: 6px; }
+  .tag::before { content: ""; width: 8px; height: 8px; background: var(--ok); box-shadow: 0 0 0 2px var(--edge); }
+  .tag.warn::before { background: transparent; box-shadow: inset 0 0 0 2px var(--warn), 0 0 0 2px var(--edge); }
+
+  /* clarify options and example quests */
+  .opts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+  .opts .btn { background: var(--box2); }
+  .opts.used .btn { opacity: .45; pointer-events: none; }
+  .opts.used .btn.picked { opacity: 1; background: var(--lamp); color: #3d2416; }
+
+  /* empty state */
+  #empty .scene { display: flex; align-items: flex-end; gap: 4px; margin: 0 0 -3px 10px; }
+  #empty h1 { font: 17px/1.6 var(--pix); margin: 2px 0 10px; }
+  #empty h1 span { color: var(--roof); }
+  #empty p { margin: 0 0 14px; }
+  #empty .quests { display: grid; gap: 10px; margin-top: 8px; }
+  #empty .chip { text-align: left; padding: 9px 12px; background: var(--box2); display: flex; gap: 10px; align-items: baseline; }
+  #empty .chip::before { content: "▶"; font-size: 12px; color: var(--roof); }
+  #empty .chip:hover { background: var(--lamp); color: #3d2416; }
+  #empty .chip:hover::before { color: #3d2416; }
+
+  /* loading: a filling pixel bar */
+  .loading { font: 20px/1 var(--term); text-transform: uppercase; letter-spacing: .05em; }
+  .loading::after { content: "▮"; animation: caret 1s steps(1) infinite; margin-left: 2px; }
+  @keyframes caret { 50% { opacity: 0; } }
+  .bar { height: 14px; margin-top: 10px; max-width: 220px; background: var(--box2); box-shadow: 0 0 0 3px var(--edge); position: relative; overflow: hidden; }
+  .bar::after { content: ""; position: absolute; inset: 2px auto 2px 2px; width: 0; animation: fill 2.4s steps(10) infinite;
+                background: repeating-linear-gradient(90deg, var(--ok) 0 16px, transparent 16px 20px); }
+  @keyframes fill { to { width: calc(100% - 4px); } }
+
+  /* ---------- the yard, where Wurst lives */
+  #yard { position: relative; height: 54px; flex: none; border-top: 3px solid color-mix(in srgb, var(--grass) 60%, var(--edge)); overflow: visible;
+          background: color-mix(in srgb, var(--grass) 88%, #000); }
+  .doghouse { position: absolute; left: 10px; bottom: 4px; }
+  #pet { position: absolute; left: 0; bottom: 4px; border: 0; background: none; padding: 0; cursor: pointer; will-change: transform; }
+  #pet .sprite { transition: none; }
+  #pet:focus-visible { outline: 3px dashed var(--lamp); outline-offset: 2px; }
+  #pet.hop .sprite { animation: hop .45s steps(3) 2; }
+  @keyframes hop { 50% { transform: translateY(-14px) scaleX(var(--dir)); } }
+  .hand { position: absolute; bottom: 20px; left: 0; pointer-events: none; opacity: 0; z-index: 3; }
+  .hand.on { opacity: 1; animation: stroke .28s steps(2) 4 alternate; }
+  @keyframes stroke { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
+  #bubble { position: absolute; bottom: 44px; left: 0; background: var(--box); color: var(--ink); padding: 4px 9px; font: 19px/1.1 var(--term);
+            white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 4;
+            box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); }
+  #bubble.show { opacity: 1; }
+  .heart { position: absolute; bottom: 30px; color: #ff4f7a; font: 14px var(--pix); pointer-events: none; text-shadow: 2px 2px 0 var(--edge);
+           animation: float 1s steps(6) forwards; }
+  @keyframes float { to { transform: translateY(-40px); opacity: 0; } }
+
+  /* composer: a sign at the bottom */
+  form { padding: 12px 16px calc(14px + env(safe-area-inset-bottom)); border-top: 4px solid var(--edge); }
+  .box { display: flex; align-items: stretch; gap: 10px; }
+  .field { flex: 1; min-width: 0; margin: 3px; background: var(--box); display: flex; }
+  #q { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--ink); font: inherit; padding: 9px 10px; outline: none; }
+  #q::placeholder { color: var(--muted); }
+  .field:focus-within { background: color-mix(in srgb, var(--box) 80%, var(--lamp)); }
+  #go { background: var(--roof); color: #fff; padding: 0 16px; letter-spacing: .04em; text-shadow: 2px 2px 0 rgba(0,0,0,.25); }
+  #go:hover { background: var(--lamp); color: #3d2416; text-shadow: none; }
+  #go:disabled { background: var(--box2); color: var(--muted); cursor: default; transform: none; text-shadow: none; }
+
+  /* ---------- the draggable divider: a wooden post */
+  #grip { background: repeating-linear-gradient(90deg, var(--wood2) 0 3px, var(--wood) 3px 9px, var(--wood2) 9px 12px);
+          border-left: 3px solid var(--edge); border-right: 3px solid var(--edge); cursor: col-resize; position: relative; z-index: 3;
+          touch-action: none; display: grid; place-items: center; }
+  #grip::after { content: ""; width: 4px; height: 28px; background: repeating-linear-gradient(180deg, var(--lamp) 0 4px, transparent 4px 8px); }
+  #grip:hover::after, #grip.drag::after, #grip:focus-visible::after { background: repeating-linear-gradient(180deg, #fffaf0 0 4px, transparent 4px 8px); }
+  #grip:focus-visible { outline: none; }
+  body.dragging { cursor: col-resize; user-select: none; }
+  body.dragging #map { pointer-events: none; }
+
+  /* ---------- map: sharp tiles, a little sunnier */
+  #map { height: 100%; background: #aad3df; min-width: 0; }
+  .leaflet-container { font: inherit; }
+  .leaflet-tile-pane { filter: saturate(1.25) brightness(1.04) contrast(1.03); }
+  @media (prefers-color-scheme: dark) {
+    #map { background: #1b2233; }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(185deg) saturate(.75) brightness(.95) contrast(.92); }
+  }
+  .pin { position: relative; width: 26px; height: 26px; background: var(--c); color: #fff; display: grid; place-items: center;
+         font: 24px/1 var(--term); text-shadow: 2px 2px 0 rgba(0,0,0,.3);
+         box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), inset 0 -3px 0 rgba(0,0,0,.2); }
+  .pin::after { content: ""; position: absolute; left: 10px; top: 29px; width: 6px; height: 9px; background: #7a4a2a; box-shadow: 0 0 0 2px var(--edge); }
+  .pin.on { background: var(--lamp); color: #3d2416; text-shadow: none; animation: bob .5s steps(2) infinite alternate; }
+  @keyframes bob { to { transform: translateY(-5px); } }
+  .leaflet-marker-icon.on-top { z-index: 10000 !important; }
+  .leaflet-popup-content-wrapper { background: var(--box); color: var(--ink); border-radius: 0;
+         box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge), 6px 6px 0 rgba(0,0,0,.25); }
+  .leaflet-popup-tip { background: var(--box); box-shadow: 3px 3px 0 var(--edge); border-radius: 0; }
+  .leaflet-popup-content { margin: 10px 14px 12px; line-height: 1.3; min-width: 190px; font-size: 19px; }
+  .leaflet-container a.leaflet-popup-close-button { color: var(--muted); font: 22px var(--term); }
+  .pop-cat { font: 17px/1 var(--term); text-transform: uppercase; color: var(--muted); letter-spacing: .05em; }
+  .pop-name { font: 12px/1.5 var(--pix); margin-top: 6px; }
+  .pop-addr { font: 18px/1.1 var(--term); color: var(--muted); margin-top: 2px; }
+  .leaflet-popup-content .tags { margin-top: 8px; }
+  .leaflet-touch .leaflet-bar { border: 0; border-radius: 0; margin: 0 14px 18px 0;
+         box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); }
+  .leaflet-touch .leaflet-bar a { background: var(--box); color: var(--ink); border-radius: 0 !important; border-bottom: 3px solid var(--edge); font: 28px/30px var(--term); }
+  .leaflet-touch .leaflet-bar a:last-child { border-bottom: 0; }
+  .leaflet-touch .leaflet-bar a:hover { background: var(--lamp); color: #3d2416; }
+  .leaflet-control-attribution { background: var(--box) !important; color: var(--muted); font: 15px var(--term); }
+  .leaflet-control-attribution a { color: var(--muted); }
+
+  /* ---------- phone: map on top, a horizontal post, then the chat */
+  @media (max-width: 760px) {
+    body { grid-template-columns: 1fr; grid-template-rows: var(--mapH) 12px 1fr; }
+    #map { grid-row: 1; } #grip { grid-row: 2; } #side { grid-row: 3; }
+    #grip { cursor: row-resize; border: 0; border-top: 3px solid var(--edge); border-bottom: 3px solid var(--edge);
+            background: repeating-linear-gradient(180deg, var(--wood2) 0 2px, var(--wood) 2px 4px); }
+    #grip::after { width: 28px; height: 3px; background: repeating-linear-gradient(90deg, var(--lamp) 0 4px, transparent 4px 8px); }
+    body.dragging { cursor: row-resize; }
+    header { padding: 8px 14px; } .brand { font-size: 15px; }
+    #log { padding: 14px 14px 4px; }
+    #yard { height: 46px; }
+  }
 </style>
 </head>
 <body>
-<div id="side">
-  <div class="new">CityScout · Berlin · <a href="#" id="reset">new conversation</a></div>
-  <div id="log"></div>
-  <form id="f"><input id="q" placeholder="Quiet café open now in Kreuzberg with Wi-Fi" autocomplete="off"><button>Ask</button></form>
-</div>
+<aside id="side">
+  <header class="plank">
+    <div class="logo" data-art="glass" aria-hidden="true"></div>
+    <div class="brand">FORSCHER<span class="coords">Berlin · 52.52°N 13.40°E</span></div>
+    <button id="reset" class="btn px" type="button">New quest</button>
+  </header>
+  <div id="log" aria-live="polite"></div>
+  <div id="yard">
+    <div class="doghouse" data-art="doghouse" aria-hidden="true"></div>
+    <div id="bubble" role="status"></div>
+    <button id="pet" type="button" aria-label="Pet Wurst the dachshund"><div class="sprite"></div></button>
+    <div id="hand" class="hand" aria-hidden="true"></div>
+  </div>
+  <form id="f" class="plank">
+    <div class="box">
+      <div class="field px"><input id="q" placeholder="What are you hungry for?" autocomplete="off" aria-label="Your question"></div>
+      <button id="go" class="btn px" aria-label="Ask" disabled>GO ▶</button>
+    </div>
+  </form>
+</aside>
+<div id="grip" role="separator" aria-label="Resize map and chat" tabindex="0"></div>
 <div id="map"></div>
+
+<template id="empty-tpl">
+  <div id="empty">
+    <div class="scene" aria-hidden="true"><div data-art="tree"></div><div data-art="house"></div><div data-art="tree"></div></div>
+    <div class="dialog px">
+      <h1>Where to next, <span>Forscher?</span></h1>
+      <p>Ask for food and drink in Berlin. Every claim is checked against OpenStreetMap, and anything it can't confirm is marked.</p>
+      <div class="who">Pick a quest</div>
+      <div class="quests">
+        <button class="btn px chip">Quiet café open now in Kreuzberg with Wi-Fi</button>
+        <button class="btn px chip">Vegan dinner near Kottbusser Tor, open Wednesday 20:00</button>
+        <button class="btn px chip">A cosy bar with outdoor seating in Neukölln</button>
+      </div>
+    </div>
+  </div>
+</template>
+
 <script>
-const map = L.map("map").setView([52.52, 13.405], 12);
+const $ = id => document.getElementById(id);
+
+// ---------- tiny pixel art: one character per pixel
+const DOG = {k: "#3d2416", b: "#d9853f", d: "#a85a26", e: "#1a1a1a", n: "#1a1a1a", c: "#e8333a"};
+const DOG_TOP = ["..............kkkk..", ".............kbbbbk.", ".k...........kdbebk.", "kbk..kkkkkkkkkcbbbnk", ".kkbbbbbbbbbbbcbbkk.", "..kbbbbbbbbbbbbbbk..", "...kkkkkkkkkkkkkk..."];
+const ART = {
+  glass: {c: {k: "#3d2416", g: "#9fe3ee", w: "#ffffff", b: "#e0a060"}, rows: [
+    "...kkkk.....", "..kggggk....", ".kgwwgggk...", ".kgwggggk...", ".kggggggk...", ".kggggggk...",
+    "..kggggk....", "...kkkkbb...", ".......bbb..", "........bbb.", ".........bbk", "..........k."]},
+  tree: {c: {g: "#5cc443", d: "#2f8a35", t: "#8a5530", k: "#1e3b1e"}, rows: [
+    "....k.....", "...kgk....", "..kgggk...", "..kgdgk...", ".kggggdk..", "..kgggk...", ".kgdgggk..",
+    "kggggggdk.", ".kkkkkkk..", "....t.....", "....t....."]},
+  house: {c: {r: "#ff5a3c", R: "#c23a24", k: "#3d2416", w: "#fffaf0", d: "#8a5530", b: "#7fdcf0"}, rows: [
+    "......kk......", ".....kRRk.....", "....kRrrRk....", "...kRrrrrRk...", "..kRrrrrrrRk..", ".kRrrrrrrrrRk.",
+    "kkkkkkkkkkkkkk", ".kwwwwwwwwwwk.", ".kwbbwwddwwwk.", ".kwbbwwddwbbk.", ".kwwwwwddwbbk.", ".kkkkkkkkkkkk."]},
+  doghouse: {c: {k: "#3d2416", R: "#2f8cff", w: "#e9a866", d: "#2a1a10"}, rows: [
+    "......kk......", ".....kRRk.....", "....kRRRRk....", "...kRRRRRRk...", "..kRRRRRRRRk..", ".kkkkkkkkkkkk.",
+    "..kwwwwwwwwk..", "..kwwkkkkwwk..", "..kwkddddkwk..", "..kwkddddkwk..", "..kwkddddkwk..", "..kkkkkkkkkk.."]},
+  walkA: {c: DOG, rows: [...DOG_TOP, "...kdk.......kdk....", "...kk.........kk...."]},
+  walkB: {c: DOG, rows: [...DOG_TOP, "....kdk.....kdk.....", ".....kk.....kk......"]},
+  happy: {c: DOG, rows: [...DOG_TOP.map(r => r.replace("e", "k")), "...kdk.......kdk....", "...kk.........kk...."]},
+  hand: {c: {k: "#3d2416", w: "#ffd2a8", c: "#2f8cff"}, rows: [
+    "..kkkkk..", "..kcccck.", ".kwwwwwk.", "kwwwwwwwk", "kwwwwwwwk", "kwkwkwkwk", "kwkwkwkwk", ".k.k.k.k."]},
+  sleep: {c: DOG, rows: ["....................", "....................", ...DOG_TOP.map(r => r.replace("e", "d"))]},
+};
+function pixelArt(name, scale = 3) {
+  const a = ART[name], h = a.rows.length, w = a.rows[0].length;
+  let rects = "";
+  a.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (a.c[ch]) rects += `<rect x="${x}" y="${y}" width="1" height="1" fill="${a.c[ch]}"/>`; }));
+  return `<svg class="px-art" width="${w * scale}" height="${h * scale}" viewBox="0 0 ${w} ${h}">${rects}</svg>`;
+}
+const drawArt = root => root.querySelectorAll("[data-art]").forEach(el => el.innerHTML = pixelArt(el.dataset.art, el.dataset.art === "glass" ? 3 : 4));
+drawArt(document);
+
+// ---------- map
+const map = L.map("map", {zoomControl: false}).setView([52.5, 13.41], 12);
+L.control.zoom({position: "bottomright"}).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
   maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
 }).addTo(map);
-const markers = L.layerGroup().addTo(map);
-let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
-const log = document.getElementById("log"), q = document.getElementById("q");
 
-function esc(s) { return s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
-function md(s) {   // the little markdown the agent writes: **bold**, _italic_, "- " lists
-  const lines = esc(s).split("\n").map(l => l
-    .replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_\((.+?)\)_/g, "$1<i>($2)</i>"));
-  let html = "", inList = false;
-  for (const l of lines) {
-    if (l.startsWith("- ")) { if (!inList) { html += "<ul>"; inList = true; } html += "<li>" + l.slice(2) + "</li>"; }
-    else { if (inList) { html += "</ul>"; inList = false; } if (l) html += "<p>" + l + "</p>"; }
-  }
-  return html + (inList ? "</ul>" : "");
+// ---------- draggable divider between map and chat (remembered across visits)
+const root = document.documentElement, grip = $("grip"), phone = matchMedia("(max-width: 760px)");
+function setSize(px) {
+  if (phone.matches) { px = Math.max(120, Math.min(innerHeight - 260, px)); root.style.setProperty("--mapH", px + "px"); localStorage.mapH = px; }
+  else { px = Math.max(320, Math.min(innerWidth - 260, px)); root.style.setProperty("--side", px + "px"); localStorage.side = px; }
+  map.invalidateSize();
 }
+function restoreSize() {
+  root.style.removeProperty("--side"); root.style.removeProperty("--mapH");
+  const v = phone.matches ? localStorage.mapH : localStorage.side;
+  if (v) setSize(+v); else map.invalidateSize();
+}
+grip.addEventListener("pointerdown", e => { grip.setPointerCapture(e.pointerId); grip.classList.add("drag"); document.body.classList.add("dragging"); });
+grip.addEventListener("pointermove", e => { if (grip.hasPointerCapture(e.pointerId)) setSize(phone.matches ? e.clientY - 6 : e.clientX - 6); });
+grip.addEventListener("pointerup", () => { grip.classList.remove("drag"); document.body.classList.remove("dragging"); });
+grip.addEventListener("dblclick", () => { delete localStorage[phone.matches ? "mapH" : "side"]; restoreSize(); });
+grip.addEventListener("keydown", e => {
+  const d = {ArrowLeft: -24, ArrowUp: -24, ArrowRight: 24, ArrowDown: 24}[e.key]; if (!d) return;
+  e.preventDefault(); setSize((phone.matches ? $("map").offsetHeight : $("side").offsetWidth) + d);
+});
+phone.addEventListener("change", restoreSize);
+restoreSize();
+
+// ---------- Wurst, the yard dachshund: wanders, sniffs while we search, naps when ignored, loves pets
+const pet = (() => {
+  const yard = $("yard"), el = $("pet"), sprite = el.firstElementChild, bubble = $("bubble");
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const FR = {walkA: pixelArt("walkA", 3), walkB: pixelArt("walkB", 3), sleep: pixelArt("sleep", 3), happy: pixelArt("happy", 3)};
+  const hand = $("hand"); hand.innerHTML = pixelArt("hand", 3);
+  let petTimer;
+  let x = 80, dir = 1, mode = "idle", target = null, frame = 0, lastPoke = Date.now(), sayTimer, pets = +localStorage.pets || 0;
+  const W = 60, home = 70, maxX = () => yard.clientWidth - W - 8;
+  function say(text, ms = 2200) {
+    bubble.textContent = text; bubble.classList.add("show");
+    bubble.style.left = Math.max(4, Math.min(yard.clientWidth - bubble.offsetWidth - 8, x + W / 2 - bubble.offsetWidth / 2)) + "px";
+    clearTimeout(sayTimer); if (ms) sayTimer = setTimeout(() => bubble.classList.remove("show"), ms);
+  }
+  function draw(name) { sprite.innerHTML = FR[name]; }
+  function place() { el.style.transform = `translateX(${x}px)`; sprite.style.transform = `scaleX(${dir})`; el.style.setProperty("--dir", dir); }
+  function hop() { el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop"); }
+  function wake() { if (mode === "sleep") { mode = "idle"; draw("walkA"); say("*yawn*"); } lastPoke = Date.now(); }
+  function tick() {
+    const moving = mode === "sniff" || (mode === "walk" && target !== null);
+    if (mode === "sleep" || mode === "pet") return;
+    if (mode === "idle") {
+      if (!still && Math.random() < .025) { mode = "walk"; target = home + Math.random() * (maxX() - home); }
+      if (Date.now() - lastPoke > 30000) { mode = "sleep"; draw("sleep"); say("z z z", 0); return; }
+    }
+    if (mode === "sniff" && !still) {
+      x += 5 * dir; if (x > maxX() || x < home) { dir = -dir; x = Math.max(home, Math.min(maxX(), x)); }
+    } else if (mode === "walk") {
+      dir = target > x ? 1 : -1; x += 2.5 * dir;
+      if (Math.abs(target - x) < 3) { mode = "idle"; target = null; }
+    }
+    if (moving) { frame ^= 1; draw(frame ? "walkB" : "walkA"); } else draw("walkA");
+    place();
+  }
+  el.addEventListener("click", () => {
+    if (mode === "sleep") return wake();
+    pets++; localStorage.pets = pets; lastPoke = Date.now();
+    // a hand strokes his back while he closes his eyes, then he hops
+    const was = mode === "sniff" ? "sniff" : "idle";
+    mode = "pet"; target = null; draw("happy");
+    hand.style.left = (x + 16) + "px"; hand.classList.remove("on"); void hand.offsetWidth; hand.classList.add("on");
+    clearTimeout(petTimer);
+    petTimer = setTimeout(() => { hand.classList.remove("on"); if (mode === "pet") mode = was; draw("walkA"); hop(); }, 1150);
+    for (let i = 0; i < 3; i++) {
+      const h = document.createElement("span"); h.className = "heart"; h.textContent = "♥";
+      h.style.left = (x + 10 + i * 16) + "px"; h.style.animationDelay = i * 0.12 + "s"; yard.appendChild(h);
+      setTimeout(() => h.remove(), 1500);
+    }
+    const lines = ["Wuff!", `♥ ${pets} pet${pets === 1 ? "" : "s"} so far`, "More pets pls", "I smell Currywurst…", "Good Forscher!", "Ask me for snacks!"];
+    say(lines[pets % lines.length]);
+  });
+  draw("walkA"); place(); setInterval(tick, 140);
+  setTimeout(() => bubble.classList.contains("show") || say("Hi! I'm Wurst. Ask away!", 3000), 800);
+  return {
+    sniff() { wake(); mode = "sniff"; say("*sniff sniff*", 0); },
+    found(n) { mode = "idle"; lastPoke = Date.now(); hop(); say(`Wuff! Found ${n}!`); },
+    asks() { mode = "idle"; lastPoke = Date.now(); say("Hmm, which way?"); },
+    sad(text) { mode = "idle"; lastPoke = Date.now(); say(text, 3000); },
+  };
+})();
+
+// ---------- chat
+const pins = L.layerGroup().addTo(map);
+const COLORS = ["#ff5a3c", "#2f8cff", "#a35cff", "#1fb05a", "#ff9a1f", "#ff4f9e", "#00b3b3", "#d4a800"];
+const color = i => COLORS[i % COLORS.length];
+let thread = localStorage.thread || (localStorage.thread = crypto.randomUUID());
+let busy = false, markers = [];
+const log = $("log"), q = $("q"), go = $("go");
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c])); }
+function inline(s) { return s.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/(^|\s)_(.+?)_(?=\s|$|[.,;])/g, "$1<i>$2</i>"); }
+const isWarn = t => /not confirmed|unknown|last checked|closed|no /i.test(t);
+const tags = list => list.length ? `<div class="tags">${list.map(t => `<span class="tag${isWarn(t) ? " warn" : ""}">${esc(t)}</span>`).join("")}</div>` : "";
+const who = t => `<div class="who">${t}</div>`;
+
+// One answer line: "**Name** (address, 350 m) — sentence _(label, label)_"
+function placeItem(line, i) {
+  const m = line.match(/^\*\*(.+?)\*\*(?:\s*\(([^)]*)\))?(?:\s*—\s*(.*?))?(?:\s*_\((.+)\)_)?\s*$/);
+  if (!m) return `<li class="place" style="--c:${color(i)}"><span class="num">${i + 1}</span><div>${inline(esc(line))}</div></li>`;
+  const [, name, meta, sent, labels] = m;
+  return `<li class="place" data-i="${i}" style="--c:${color(i)}"><span class="num">${i + 1}</span>
+    <div><span class="pname">${esc(name)}</span>${meta ? `<span class="meta">${esc(meta)}</span>` : ""}</div>
+    ${sent ? `<div class="sent">${inline(esc(sent))}</div>` : ""}${tags(labels ? labels.split(/,\s*/) : [])}</li>`;
+}
+function render(text) {
+  let html = "", items = [], after = false;
+  const flush = () => { if (items.length) html += `<ol class="places">${items.join("")}</ol>`; items = []; };
+  for (const l of text.split("\n")) {
+    if (l.startsWith("- ")) { items.push(placeItem(l.slice(2), items.length)); after = true; continue; }
+    flush();
+    if (l.trim()) html += `<p${after ? ' class="note"' : ""}>${inline(esc(l))}</p>`;
+  }
+  flush();
+  return html;
+}
+
 function add(cls, html) {
+  $("empty")?.remove();
   const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
   log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
 }
+
+// list <-> signpost linking, for the newest answer only
+function highlight(i, on) {
+  document.querySelectorAll(".live .place").forEach(el => el.classList.toggle("on", on && +el.dataset.i === i));
+  markers.forEach((mk, j) => {
+    const el = mk.getElement(); if (!el) return;
+    el.querySelector(".pin").classList.toggle("on", on && j === i); el.classList.toggle("on-top", on && j === i);
+  });
+}
+function showPlaces(places, bubble) {   // a reply without places keeps the last answer's pins
+  if (!places.length) return;
+  pins.clearLayers();
+  document.querySelectorAll(".live").forEach(el => el.classList.remove("live"));
+  bubble.classList.add("live");
+  markers = places.map((p, i) => {
+    const icon = L.divIcon({className: "", html: `<div class="pin" style="--c:${color(i)}">${i + 1}</div>`, iconSize: [26, 40], iconAnchor: [13, 40], popupAnchor: [0, -40]});
+    const mk = L.marker([p.lat, p.lon], {icon, riseOnHover: true}).addTo(pins).bindPopup(
+      `<div class="pop-cat">#${i + 1} · ${esc((p.category || "place").replace(/_/g, " "))}</div><div class="pop-name">${esc(p.name || "Unnamed")}</div>`
+      + (p.address ? `<div class="pop-addr">${esc(p.address)}</div>` : "") + tags(p.labels || []));
+    mk.on("mouseover", () => highlight(i, true)).on("mouseout", () => highlight(i, false))
+      .on("click", () => bubble.querySelector(`.place[data-i="${i}"]`)?.scrollIntoView({block: "nearest", behavior: "smooth"}));
+    return mk;
+  });
+  bubble.querySelectorAll(".place[data-i]").forEach(el => {
+    const i = +el.dataset.i, mine = markers, live = () => markers === mine;   // older answers stop linking
+    if (!markers[i]) return;
+    el.onmouseenter = () => live() && highlight(i, true); el.onmouseleave = () => live() && highlight(i, false);
+    el.onclick = () => { if (!live()) return; map.flyTo(markers[i].getLatLng(), Math.max(map.getZoom(), 16), {duration: .6}); markers[i].openPopup(); };
+  });
+  map.fitBounds(L.latLngBounds(places.map(p => [p.lat, p.lon])), {padding: [60, 60], maxZoom: 16});
+}
+
+const STEPS = ["Reading your question", "Exploring the map", "Checking every claim"];
 async function send(text) {
-  add("user", esc(text));
-  const wait = add("bot", "…");
+  if (busy) return;
+  busy = true; go.disabled = true; pet.sniff();
+  const asked = add("user", `<div class="q">${esc(text)}</div>`);
+  const bubble = add("bot", `<div class="dialog px">${who("Forscher")}<div class="loading"><span class="step">${STEPS[0]}</span></div><div class="bar"></div></div>`);
+  let s = 0; const tick = setInterval(() => { const el = bubble.querySelector(".step"); if (el) el.textContent = STEPS[++s % STEPS.length]; }, 2200);
   try {
     const r = await fetch("/ask", {method: "POST", headers: {"Content-Type": "application/json"},
                                    body: JSON.stringify({thread_id: thread, message: text})});
-    if (!r.ok) throw new Error(r.status + " " + await r.text());
+    if (!r.ok) throw new Error(`The server answered ${r.status}.`);
     const a = await r.json();
-    wait.innerHTML = md(a.answer);
-    if (a.options && a.options.length) {
+    const places = a.places || [];
+    let head = "Forscher", cls = "dialog px";
+    if (places.length) { head = `Found ${places.length} places`; pet.found(places.length); }
+    else if (a.options?.length) { head = "One question first"; pet.asks(); }
+    else { head = "Notice"; cls += " notice"; pet.sad("Out of treats today…"); }
+    bubble.innerHTML = `<div class="${cls}">${who(head)}${render(a.answer)}</div>`;
+    if (a.options?.length) {
       const box = document.createElement("div"); box.className = "opts";
       for (const o of a.options) {
-        const b = document.createElement("button"); b.textContent = o;
-        b.onclick = () => { box.remove(); send(o); }; box.appendChild(b);
+        const b = document.createElement("button"); b.type = "button"; b.className = "btn px"; b.textContent = o;
+        b.onclick = () => { box.classList.add("used"); b.classList.add("picked"); send(o); }; box.appendChild(b);
       }
-      wait.appendChild(box);
+      bubble.firstElementChild.appendChild(box);
     }
-    if (a.places.length) {
-      markers.clearLayers();
-      const pts = a.places.map((p, i) => {
-        L.marker([p.lat, p.lon]).bindPopup(`<b>${i + 1}. ${esc(p.name || "Unnamed")}</b><br>${esc(p.category)}`
-          + (p.address ? "<br>" + esc(p.address) : "") + (p.labels.length ? "<br><i>" + esc(p.labels.join(", ")) + "</i>" : ""))
-          .addTo(markers);
-        return [p.lat, p.lon];
-      });
-      map.fitBounds(pts, {padding: [40, 40], maxZoom: 16});
-    }
-  } catch (e) { wait.textContent = "Error: " + e.message; }
+    showPlaces(places, bubble);
+  } catch (e) {
+    pet.sad("Grrr. Something broke.");
+    bubble.innerHTML = `<div class="dialog px notice err">${who("Error")}Something went wrong. ${esc(e.message || "Check your connection and try again.")}</div>`;
+  } finally {
+    clearInterval(tick); busy = false; go.disabled = !q.value.trim();
+    log.scrollTop = Math.min(log.scrollHeight, asked.offsetTop - log.offsetTop - 12);   // answer reads from its top
+  }
 }
-document.getElementById("f").onsubmit = e => { e.preventDefault(); const t = q.value.trim(); if (t) { q.value = ""; send(t); } };
-document.getElementById("reset").onclick = e => { e.preventDefault(); thread = localStorage.thread = crypto.randomUUID();
-  log.innerHTML = ""; markers.clearLayers(); };
+
+function empty() {
+  log.innerHTML = ""; log.appendChild($("empty-tpl").content.cloneNode(true)); drawArt(log);
+  log.querySelectorAll(".chip").forEach(c => c.onclick = () => send(c.textContent));
+}
+q.oninput = () => { go.disabled = busy || !q.value.trim(); };
+$("f").onsubmit = e => { e.preventDefault(); const t = q.value.trim(); if (t && !busy) { q.value = ""; go.disabled = true; send(t); } };
+$("reset").onclick = () => { thread = localStorage.thread = crypto.randomUUID(); pins.clearLayers(); markers = []; empty(); map.setView([52.5, 13.41], 12); q.focus(); };
+empty();
 </script>
 </body>
 </html>
