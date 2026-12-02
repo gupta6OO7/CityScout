@@ -116,16 +116,16 @@
 
   /* ---------- the yard, where Wurst lives */
   #yard { position: relative; height: 54px; flex: none; border-top: 3px solid color-mix(in srgb, var(--grass) 60%, var(--edge)); overflow: visible;
-          background:
-            radial-gradient(circle at 18% 70%, #ff6fae 0 3px, transparent 4px), radial-gradient(circle at 42% 40%, #fff 0 3px, transparent 4px),
-            radial-gradient(circle at 63% 75%, var(--lamp) 0 3px, transparent 4px), radial-gradient(circle at 88% 45%, #ff6fae 0 3px, transparent 4px),
-            color-mix(in srgb, var(--grass) 88%, #000); }
+          background: color-mix(in srgb, var(--grass) 88%, #000); }
   .doghouse { position: absolute; left: 10px; bottom: 4px; }
   #pet { position: absolute; left: 0; bottom: 4px; border: 0; background: none; padding: 0; cursor: pointer; will-change: transform; }
   #pet .sprite { transition: none; }
   #pet:focus-visible { outline: 3px dashed var(--lamp); outline-offset: 2px; }
   #pet.hop .sprite { animation: hop .45s steps(3) 2; }
   @keyframes hop { 50% { transform: translateY(-14px) scaleX(var(--dir)); } }
+  .hand { position: absolute; bottom: 20px; left: 0; pointer-events: none; opacity: 0; z-index: 3; }
+  .hand.on { opacity: 1; animation: stroke .28s steps(2) 4 alternate; }
+  @keyframes stroke { from { transform: translateX(-9px); } to { transform: translateX(9px); } }
   #bubble { position: absolute; bottom: 44px; left: 0; background: var(--box); color: var(--ink); padding: 4px 9px; font: 19px/1.1 var(--term);
             white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .15s; z-index: 4;
             box-shadow: 0 -3px 0 var(--edge), 0 3px 0 var(--edge), -3px 0 0 var(--edge), 3px 0 0 var(--edge); }
@@ -144,7 +144,6 @@
   #go { background: var(--roof); color: #fff; padding: 0 16px; letter-spacing: .04em; text-shadow: 2px 2px 0 rgba(0,0,0,.25); }
   #go:hover { background: var(--lamp); color: #3d2416; text-shadow: none; }
   #go:disabled { background: var(--box2); color: var(--muted); cursor: default; transform: none; text-shadow: none; }
-  .fine { font: 17px/1 var(--term); color: #fffaf0; opacity: .85; margin-top: 10px; }
 
   /* ---------- the draggable divider: a wooden post */
   #grip { background: repeating-linear-gradient(90deg, var(--wood2) 0 3px, var(--wood) 3px 9px, var(--wood2) 9px 12px);
@@ -199,7 +198,6 @@
     header { padding: 8px 14px; } .brand { font-size: 15px; }
     #log { padding: 14px 14px 4px; }
     #yard { height: 46px; }
-    .fine { display: none; }
   }
 </style>
 </head>
@@ -215,13 +213,13 @@
     <div class="doghouse" data-art="doghouse" aria-hidden="true"></div>
     <div id="bubble" role="status"></div>
     <button id="pet" type="button" aria-label="Pet Wurst the dachshund"><div class="sprite"></div></button>
+    <div id="hand" class="hand" aria-hidden="true"></div>
   </div>
   <form id="f" class="plank">
     <div class="box">
       <div class="field px"><input id="q" placeholder="What are you hungry for?" autocomplete="off" aria-label="Your question"></div>
       <button id="go" class="btn px" aria-label="Ask" disabled>GO ▶</button>
     </div>
-    <div class="fine">Every claim is checked against OpenStreetMap data.</div>
   </form>
 </aside>
 <div id="grip" role="separator" aria-label="Resize map and chat" tabindex="0"></div>
@@ -264,6 +262,9 @@ const ART = {
     "..kwwwwwwwwk..", "..kwwkkkkwwk..", "..kwkddddkwk..", "..kwkddddkwk..", "..kwkddddkwk..", "..kkkkkkkkkk.."]},
   walkA: {c: DOG, rows: [...DOG_TOP, "...kdk.......kdk....", "...kk.........kk...."]},
   walkB: {c: DOG, rows: [...DOG_TOP, "....kdk.....kdk.....", ".....kk.....kk......"]},
+  happy: {c: DOG, rows: [...DOG_TOP.map(r => r.replace("e", "k")), "...kdk.......kdk....", "...kk.........kk...."]},
+  hand: {c: {k: "#3d2416", w: "#ffd2a8", c: "#2f8cff"}, rows: [
+    "..kkkkk..", "..kcccck.", ".kwwwwwk.", "kwwwwwwwk", "kwwwwwwwk", "kwkwkwkwk", "kwkwkwkwk", ".k.k.k.k."]},
   sleep: {c: DOG, rows: ["....................", "....................", ...DOG_TOP.map(r => r.replace("e", "d"))]},
 };
 function pixelArt(name, scale = 3) {
@@ -309,7 +310,9 @@ restoreSize();
 const pet = (() => {
   const yard = $("yard"), el = $("pet"), sprite = el.firstElementChild, bubble = $("bubble");
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const FR = {walkA: pixelArt("walkA", 3), walkB: pixelArt("walkB", 3), sleep: pixelArt("sleep", 3)};
+  const FR = {walkA: pixelArt("walkA", 3), walkB: pixelArt("walkB", 3), sleep: pixelArt("sleep", 3), happy: pixelArt("happy", 3)};
+  const hand = $("hand"); hand.innerHTML = pixelArt("hand", 3);
+  let petTimer;
   let x = 80, dir = 1, mode = "idle", target = null, frame = 0, lastPoke = Date.now(), sayTimer, pets = +localStorage.pets || 0;
   const W = 60, home = 70, maxX = () => yard.clientWidth - W - 8;
   function say(text, ms = 2200) {
@@ -323,7 +326,7 @@ const pet = (() => {
   function wake() { if (mode === "sleep") { mode = "idle"; draw("walkA"); say("*yawn*"); } lastPoke = Date.now(); }
   function tick() {
     const moving = mode === "sniff" || (mode === "walk" && target !== null);
-    if (mode === "sleep") return;
+    if (mode === "sleep" || mode === "pet") return;
     if (mode === "idle") {
       if (!still && Math.random() < .025) { mode = "walk"; target = home + Math.random() * (maxX() - home); }
       if (Date.now() - lastPoke > 30000) { mode = "sleep"; draw("sleep"); say("z z z", 0); return; }
@@ -339,13 +342,19 @@ const pet = (() => {
   }
   el.addEventListener("click", () => {
     if (mode === "sleep") return wake();
-    pets++; localStorage.pets = pets; lastPoke = Date.now(); hop();
+    pets++; localStorage.pets = pets; lastPoke = Date.now();
+    // a hand strokes his back while he closes his eyes, then he hops
+    const was = mode === "sniff" ? "sniff" : "idle";
+    mode = "pet"; target = null; draw("happy");
+    hand.style.left = (x + 16) + "px"; hand.classList.remove("on"); void hand.offsetWidth; hand.classList.add("on");
+    clearTimeout(petTimer);
+    petTimer = setTimeout(() => { hand.classList.remove("on"); if (mode === "pet") mode = was; draw("walkA"); hop(); }, 1150);
     for (let i = 0; i < 3; i++) {
       const h = document.createElement("span"); h.className = "heart"; h.textContent = "♥";
       h.style.left = (x + 10 + i * 16) + "px"; h.style.animationDelay = i * 0.12 + "s"; yard.appendChild(h);
       setTimeout(() => h.remove(), 1500);
     }
-    const lines = ["Wuff!", `♥ ${pets} pets so far`, "More pets pls", "I smell Currywurst…", "Good Forscher!", "Ask me for snacks!"];
+    const lines = ["Wuff!", `♥ ${pets} pet${pets === 1 ? "" : "s"} so far`, "More pets pls", "I smell Currywurst…", "Good Forscher!", "Ask me for snacks!"];
     say(lines[pets % lines.length]);
   });
   draw("walkA"); place(); setInterval(tick, 140);
