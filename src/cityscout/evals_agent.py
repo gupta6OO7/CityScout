@@ -21,6 +21,7 @@ from .trace import lf
 
 SET = ROOT / "evals" / "handwritten.jsonl"
 OUT = ROOT / "evals" / "agent_results.md"
+RUNS = ROOT / "evals" / "m4_runs.json"   # one summary row per M4 variant
 NOW = datetime(2026, 12, 2, 15, 10)   # a Wednesday afternoon, Berlin time
 FIELDS = ("where", "categories", "open_at", "must_have", "soft", "soft_kind")
 
@@ -125,6 +126,16 @@ def report(rows):
     for c in calls:
         m = by_model.setdefault(c["model"], [0, 0, 0, 0.0])
         m[0] += 1; m[1] += c["input"]; m[2] += c["output"] + c["thoughts"]; m[3] += c["cost"]
+    dbgs = [t["r"].get("debug", {}) for t in turns]
+    hits = sum(bool(d.get("cache_hit")) for d in dbgs)
+    claim_first = sum(t["r"]["debug"]["claim_ok_first"] for t in answered)
+    variant = {"plan_full": f"{full}/{n}", "claim_first": f"{claim_first}/{len(answered)}",
+               "fallbacks": len(fallback), "cost": round(statistics.mean(cost), 6),
+               "tok_in": round(statistics.mean(tok_in)), "tok_out": round(statistics.mean(tok_out)),
+               "cached": f"{sum(c['cached'] for c in calls)}/{sum(c['input'] for c in calls)}",
+               "p50": round(pct(ms, .5) / 1000, 1), "p95": round(pct(ms, .95) / 1000, 1),
+               "heavy": f"{len(heavy)}/{len(calls)}",
+               "cache_hits": f"{hits}/{len(turns)}" if any("cache_hit" in d for d in dbgs) else "off"}
 
     L = [f"# Agent eval results",
          "",
@@ -159,7 +170,9 @@ def report(rows):
          "| model | calls | input tokens | output tokens | cost |",
          "|---|---|---|---|---|",
          *[f"| `{m}` | {v[0]} | {v[1]} | {v[2]} | ${v[3]:.4f} |" for m, v in by_model.items()],
+         f"",
          "",
+         *lever_table(),
          "## Plan mismatches",
          "",
          "| id | question | field | expected | got |",
@@ -184,13 +197,53 @@ def report(rows):
         notes = OUT.read_text(encoding="utf-8").split("## Notes", 1)[1]
     L += ["", "## Notes" + (notes.rstrip() if notes else "\n\nHandwritten; kept when this file is rewritten.")]
     OUT.write_text("\n".join(L) + "\n", encoding="utf-8")
+    return variant
+
+
+def save_variant(name, row):
+    runs = json.loads(RUNS.read_text(encoding="utf-8")) if RUNS.exists() else {}
+    runs[name] = row
+    RUNS.write_text(json.dumps(runs, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+
+
+def refresh_table():
+    """Re-render the before/after table in agent_results.md (after a run that doesn't rewrite the file)."""
+    text = OUT.read_text(encoding="utf-8")
+    head, rest = text.split("## Before / after (M4)", 1)
+    OUT.write_text(head + "\n".join(lever_table()) + "\n## Plan mismatches" + rest.split("## Plan mismatches", 1)[1],
+                   encoding="utf-8")
+
+
+def lever_table():
+    """Before/after table (M4), one row per saved variant in evals/m4_runs.json."""
+    if not RUNS.exists():
+        return []
+    runs = json.loads(RUNS.read_text(encoding="utf-8"))
+    cols = [("plan_full", "plan fully correct"), ("claim_first", "claim check 1st try"), ("fallbacks", "fallbacks"),
+            ("cost", "cost/turn"), ("tok_in", "tokens in"), ("tok_out", "tokens out"), ("cached", "cached tokens"),
+            ("p50", "p50 s"), ("p95", "p95 s"), ("heavy", "heavy calls"), ("cache_hits", "plan cache hits")]
+    L = ["## Before / after (M4)", "", "| variant | " + " | ".join(c[1] for c in cols) + " |",
+         "|---|" + "---|" * len(cols)]
+    for name, r in runs.items():
+        L.append(f"| {name} | " + " | ".join(
+            (f"${r[k]:.5f}" if k == "cost" and isinstance(r.get(k), float) else str(r.get(k, "–"))) for k, _ in cols)
+            + " |")
+    return L + [""]
 
 
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--limit", type=int)
     ap.add_argument("--pace", type=float, default=4.5, help="seconds between model calls (free tier)")
+    ap.add_argument("--heavy-only", action="store_true", help="every call on the heavy model")
+    ap.add_argument("--plan-cache", action="store_true", help="use the plan cache (off by default: levers are "
+                                                                 "measured one at a time; see evals_cache)")
+    ap.add_argument("--variant", help="save this run's summary row under this name in evals/m4_runs.json")
     a = ap.parse_args()
+    llm.HEAVY_ONLY = a.heavy_only
+    agent.PLAN_CACHE = a.plan_cache
+    if a.plan_cache:
+        agent.clear_plan_cache()
     items = [json.loads(l) for l in SET.read_text(encoding="utf-8").splitlines() if l.strip()]
     items = items[:a.limit] if a.limit else items
     llm.PACE_S = a.pace
@@ -200,6 +253,8 @@ def main():
           f"paced at {a.pace}s -> at least {est * a.pace / 60:.0f} min", flush=True)
     rows = run(items)
     lf().flush()
+    if a.variant:
+        save_variant(a.variant, report(rows))   # saved first, then rendered into the table
     report(rows)
     print(f"wrote {OUT}")
 

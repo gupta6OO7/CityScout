@@ -1,0 +1,80 @@
+{
+ "M3 baseline": {
+  "plan_full": "53/58",
+  "claim_first": "59/59",
+  "fallbacks": 0,
+  "cost": 0.00157,
+  "tok_in": 1865,
+  "tok_out": 403,
+  "cached": "0/119350",
+  "p50": 2.2,
+  "p95": 4.9,
+  "heavy": "0/123",
+  "cache_hits": "off"
+ },
+ "+ prompt fixes": {
+  "plan_full": "57/58",
+  "claim_first": "58/59",
+  "fallbacks": 0,
+  "cost": 0.001629,
+  "tok_in": 2073,
+  "tok_out": 403,
+  "cached": "0/132668",
+  "p50": 2.5,
+  "p95": 8.7,
+  "heavy": "0/124",
+  "cache_hits": "off"
+ },
+ "+ routing (lookup retry)": {
+  "plan_full": "57/58",
+  "claim_first": "59/59",
+  "fallbacks": 0,
+  "cost": 0.001621,
+  "tok_in": 2062,
+  "tok_out": 401,
+  "cached": "0/131964",
+  "p50": 2.4,
+  "p95": 8.9,
+  "heavy": "0/123",
+  "cache_hits": "off"
+ },
+ "+ prompt caching (examples + stations prefix)": {
+  "plan_full": "57/58",
+  "claim_first": "58/59",
+  "fallbacks": 0,
+  "cost": 0.002418,
+  "tok_in": 5096,
+  "tok_out": 368,
+  "cached": "7288/326132",
+  "p50": 2.5,
+  "p95": 9.2,
+  "heavy": "0/124",
+  "cache_hits": "off"
+ },
+ "final: fixes + nickname line": {
+  "plan_full": "57/58",
+  "claim_first": "59/59",
+  "fallbacks": 0,
+  "cost": 0.001661,
+  "tok_in": 2126,
+  "tok_out": 410,
+  "cached": "0/136036",
+  "p50": 2.4,
+  "p95": 4.1,
+  "heavy": "0/123",
+  "cache_hits": "off"
+ },
+ "plan cache (repeats set)": {
+  "plan_full": "n/a",
+  "claim_first": "16/16",
+  "fallbacks": 0,
+  "cost": 0.000935,
+  "tok_in": 1435,
+  "tok_out": 202,
+  "cached": "0/53095",
+  "p50": 2.0,
+  "p95": 5.4,
+  "heavy": "0/44",
+  "cache_hits": "9/9 paraphrases run, 0/8 near-misses wrong (12 questions lost to quota)"
+ }
+}

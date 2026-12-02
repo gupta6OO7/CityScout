@@ -50,6 +50,18 @@ uv run python -m cityscout.evals_agent    # writes evals/agent_results.md (~130 
 - Models (`src/cityscout/llm.py`), picked from the live model list on 2026-12-02: cheap **gemini-3.5-flash-lite** (thinking minimal) for everything; heavy **gemini-3.8-flash** (thinking low) only when the cheap model's output is blocked or invalid. Each call logs tokens, cost at paid-tier prices ($0.30/$2.50 and $0.75/$3.75 per 1M in/out) and latency, and is a Langfuse generation inside one trace per question.
 - `uv run python -m cityscout.agent` is a small console chat on one thread. Results: [evals/agent_results.md](evals/agent_results.md).
 
+## Cost levers (milestone 4)
+
+```powershell
+uv run python -m cityscout.evals_agent --variant "name"   # adds a row to the before/after table (evals/m4_runs.json)
+uv run python -m cityscout.evals_agent --heavy-only       # every call on the heavy model
+uv run python -m cityscout.evals_cache                    # plan cache on evals/repeats.jsonl -> evals/cache_results.md
+uv run python -m cityscout.evals_lookup                   # place-name resolution, cheap vs heavy -> evals/lookup_results.md
+```
+
+- **Plan cache:** answers are stored in `plan_cache` under the resolved plan + answer language + 15-minute slot (`agent.plan_key`); a hit skips retrieval and the answer call. Ingest clears it. `evals_agent` runs with it off unless `--plan-cache`, so the other levers are measured on their own.
+- What each lever was worth: [evals/agent_results.md](evals/agent_results.md) (before/after table and notes), design in `docs/design.md` §6–7.
+
 ## Adding a city
 
 Copy `cities/berlin.toml`, then set the extract URL, the city's boundary relation id, timezone, country code, center, a holiday-free reference Monday and the admin levels. Nothing in the code is Berlin-specific.

@@ -115,13 +115,14 @@ Spike 1 measured all of this: [spikes/01-berlin-data-results.md](spikes/01-berli
 
 ### 6. Model routing
 - Models come from **Google Gemini** (Gemini API, free tier to start). Exact model IDs are picked from the current model list at build time, not hard-coded from memory.
-- **Cheap model** (a Flash-Lite-class Gemini model) parses queries and writes simple answers.
-- **Heavy model** (a Flash- or Pro-class Gemini model) handles ambiguous or multi-part questions, and anything where the cheap model's output fails validation.
+- **Cheap model** (`gemini-3.5-flash-lite`) does both steps, understand and answer.
+- **Heavy model** (`gemini-3.8-flash`) only when the cheap model's output is blocked or invalid (one retry), or when understand returns a plan that fails validation (both area and near).
+- **No other routing rules.** M4 tried two (see `evals/agent_results.md`): re-planning on the heavy model when the cheap model's place name fails lookup fixed 0 names in 20 hard cases ([lookup_results.md](../evals/lookup_results.md)) and wasted a heavy call on every name that really isn't in the data. Sending long or multi-part questions to the heavy model would fire on 1 of 101 eval questions, which the cheap model already gets right. What fixed nicknames ("Kotti", "Schlesi", "Alex") was one line in the understand prompt. A heavy-only comparison could not be run: the free tier allows 20 heavy requests per day (an eval run needs ~130), and the heavy model often returned 503 during M4.
 - One small client wraps both and logs tokens and cost per call (cost at paid-tier prices, even while on the free tier). Free-tier rate limits apply, so evals pace their calls.
 
 ### 7. Caching
-- **Plan cache:** key = normalized query plan + 15-minute time slot. Deterministic, no embedding needed; the slot keeps "open now" correct.
-- **Prompt caching:** the stable system prompt goes first so Gemini's implicit caching can reuse it (it only applies above a model-specific minimum prompt size); verify with the cached-token count in the response's usage metadata.
+- **Plan cache** (Postgres table `plan_cache`: key, answer, places, created). The key is built *after* `resolve_where`: resolved area/anchor ID + radius, sorted categories and must-haves, `open_at`, casefolded/trimmed soft text, `soft_kind`, the answer language (understand returns it) and the 15-minute slot of `now` (keeps "open now" and the stale-hours labels correct). Understand still runs on every turn (the key needs the plan); a hit skips retrieval and the answer call, and is marked in the debug output (`cache_hit`) and the Langfuse trace (`plan_cache` span). Answers that fell back to the template are not stored. Ingest clears the table; there is no other expiry. Measured on [repeats.jsonl](../evals/repeats.jsonl) ([cache_results.md](../evals/cache_results.md)).
+- **Prompt caching (implicit) is not used on purpose.** Gemini 3 models need at least 4,096 input tokens for implicit caching; the understand prompt is ~1.2k and the answer prompt is smaller. M4 grew the stable understand prefix to 4.3k with useful content (worked examples + the station list). Back-to-back calls then cached 1,822 tokens each, but in a real eval run only 2% of input tokens were cached (understand and answer calls alternate), so cost per turn rose 49% with no quality gain. Reverted. The system prompts still stay identical across calls with everything per turn after them, so caching would work if a prompt ever grows past the minimum. Explicit context caching is out of scope.
 
 ### 8. Evals
 - **Generated test set:** pick places with known tags and hours and write queries whose correct answers follow from them. The correct answers are known exactly.

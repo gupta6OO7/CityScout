@@ -241,6 +241,7 @@ def main(slug):
     with connect() as conn:
         apply_schema(conn)
         c = load(conn, cfg, r)
+        conn.execute("DELETE FROM plan_cache")   # a new data load changes answers
     print(f"loaded in {time.time() - t0:.0f}s")
     print(f"places in {cfg['name']}: {c['places']} (inserted {c['inserted']}, updated {c['updated']}, "
           f"unchanged {c['unchanged']}, deleted {c['deleted']})")

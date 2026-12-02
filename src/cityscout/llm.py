@@ -26,6 +26,7 @@ RETRIES = 5          # on 429 / 5xx
 
 CALLS = []           # one dict per model call; evals read and clear it
 PACE_S = 0.0         # minimum seconds between calls (evals set it to stay inside free-tier limits)
+HEAVY_ONLY = False   # evals: the "just use the big model" comparison
 _client = None
 _last = 0.0
 slept = 0.0
@@ -117,9 +118,12 @@ def _lf_usage(u):
             "output": u["output"] + u["thoughts"]}
 
 
-def structured(name, system, prompt, schema):
+def structured(name, system, prompt, schema, heavy=False):
     """Cheap model first; if its output is blocked or invalid, retry once on the heavy model.
-    Returns (parsed object, escalated: bool). Raises ModelError if the heavy model fails too."""
+    heavy=True (or HEAVY_ONLY) goes straight to the heavy model.
+    Returns (parsed object, used_heavy: bool). Raises ModelError if the heavy model fails too."""
+    if heavy or HEAVY_ONLY:
+        return _call(name + ".heavy", HEAVY, system, prompt, schema), True
     try:
         return _call(name, CHEAP, system, prompt, schema), False
     except ModelError:

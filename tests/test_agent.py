@@ -82,3 +82,21 @@ def test_sentence_cannot_claim_no_or_unasked():
 
 def test_empty_answer_fails():
     assert claim_check(ans(), PLAN, RECS) == ["no places in the answer"]
+
+
+def test_plan_key_normalization():
+    from cityscout.agent import plan_key
+    from cityscout.plan import Where
+    now = datetime(2026, 12, 2, 15, 10)
+    kotti = Where("near", 42, "Kottbusser Tor (station)", 800)
+    a = {"where": {"near": "Kotti", "radius_m": 800}, "categories": ["restaurant", "cafe"],
+         "must_have": ["wifi", "vegan"], "soft": "  Ramen ", "soft_kind": "dish"}
+    b = {"where": {"near": "Kottbusser Tor", "radius_m": 800}, "categories": ["cafe", "restaurant"],
+         "must_have": ["vegan", "wifi"], "soft": "ramen", "soft_kind": "dish"}
+    key = plan_key(a, kotti, "en", now)
+    assert key == plan_key(b, kotti, "EN", now.replace(minute=14))           # same resolved anchor, same slot
+    assert key != plan_key(b, kotti, "de", now)                               # another answer language
+    assert key != plan_key(b, kotti, "en", now.replace(minute=15))            # another 15-minute slot
+    assert key != plan_key({**b, "must_have": ["vegan", "wifi", "wheelchair"]}, kotti, "en", now)
+    assert key != plan_key(b, Where("near", 42, "Kottbusser Tor (station)", 300), "en", now)   # radius
+    assert key != plan_key({**b, "soft_kind": "vibe"}, kotti, "en", now)

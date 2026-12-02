@@ -1,0 +1,37 @@
+{"group": 1, "q": "ramen near Kottbusser Tor", "kind": "para"}
+{"group": 1, "q": "ramen near Kotti", "kind": "para"}
+{"group": 1, "q": "where can I get ramen near Kottbusser Tor?", "kind": "para"}
+{"group": 1, "q": "Ramen am Kottbusser Tor", "kind": "miss", "why": "another language"}
+{"group": 1, "q": "ramen near Kottbusser Tor open on Friday at 19:00", "kind": "miss", "why": "a time"}
+{"group": 2, "q": "quiet café in Kreuzberg with wifi", "kind": "para"}
+{"group": 2, "q": "a quiet cafe with Wi-Fi in Kreuzberg", "kind": "para"}
+{"group": 2, "q": "quiet café in Kreuzberg with wifi and outdoor seating", "kind": "miss", "why": "an extra must-have"}
+{"group": 3, "q": "cocktail bar open tonight in Friedrichshain", "kind": "para"}
+{"group": 3, "q": "which cocktail bars in Friedrichshain are open tonight?", "kind": "para"}
+{"group": 3, "q": "cocktail bar open tonight in Neukölln", "kind": "miss", "why": "another area"}
+{"group": 4, "q": "beer garden in Prenzlauer Berg", "kind": "para"}
+{"group": 4, "q": "any beer gardens in Prenzlauer Berg?", "kind": "para"}
+{"group": 4, "q": "Biergärten in Prenzlauer Berg?", "kind": "miss", "why": "another language"}
+{"group": 5, "q": "ice cream in Kreuzberg open now", "kind": "para"}
+{"group": 5, "q": "Kreuzberg ice cream that is open right now", "kind": "para"}
+{"group": 5, "q": "ice cream in Kreuzberg open now", "kind": "miss", "why": "another time slot", "now": "2026-12-02T15:40"}
+{"group": 6, "q": "pizza in Mitte", "kind": "para"}
+{"group": 6, "q": "where can I get pizza in Mitte?", "kind": "para"}
+{"group": 6, "q": "pizza places in Mitte", "kind": "para"}
+{"group": 6, "q": "pizza in Mitte with vegan options", "kind": "miss", "why": "an extra must-have"}
+{"group": 7, "q": "bakery near Hermannplatz", "kind": "para"}
+{"group": 7, "q": "is there a bakery near Hermannplatz?", "kind": "para"}
+{"group": 7, "q": "bakery near Hermannplatz open tomorrow for breakfast", "kind": "miss", "why": "a time"}
+{"group": 8, "q": "Café mit WLAN in Schöneberg", "kind": "para"}
+{"group": 8, "q": "Gibt es ein Café mit WLAN in Schöneberg?", "kind": "para"}
+{"group": 8, "q": "café with wifi in Schöneberg", "kind": "miss", "why": "another language"}
+{"group": 9, "q": "vegan dinner near Warschauer Straße", "kind": "para"}
+{"group": 9, "q": "vegan dinner near Warschauer Str.", "kind": "para"}
+{"group": 9, "q": "vegan dinner near Warschauer Straße still open at 22:30", "kind": "miss", "why": "a time"}
+{"group": 10, "q": "wheelchair accessible restaurant in Moabit", "kind": "para"}
+{"group": 10, "q": "restaurant in Moabit with wheelchair access", "kind": "para"}
+{"group": 10, "q": "step-free restaurant in Moabit", "kind": "para"}
+{"group": 10, "q": "wheelchair accessible restaurant in Moabit", "kind": "miss", "why": "another day", "now": "2026-12-03T15:10"}
+{"group": 11, "q": "Thai food near Schönhauser Allee", "kind": "para"}
+{"group": 11, "q": "thai near Schönhauser Allee", "kind": "para"}
+{"group": 11, "q": "Thai food near Schönhauser Allee at lunch", "kind": "miss", "why": "a time"}

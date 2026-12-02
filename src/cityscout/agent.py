@@ -26,6 +26,8 @@ from .trace import lf, session
 
 CITY = "berlin"
 TOP = 6
+DOC_CHARS = 200      # slice of each place's searchable text given to the answer step
+PLAN_CACHE = True    # answers cached by plan_key(); evals switch it off to measure the other levers alone
 CATEGORIES = Literal["cafe", "restaurant", "bar", "pub", "fast_food", "biergarten", "ice_cream", "nightclub",
                      "food_court", "bakery"]
 Attr = Literal["wifi", "outdoor_seating", "vegan", "vegetarian", "wheelchair"]
@@ -77,10 +79,12 @@ class Understood(BaseModel):
     must_have: list[Attr] = []
     soft: str | None = None
     soft_kind: Literal["name", "dish", "vibe"] | None = None
+    language: str = "en"
 
 
 @functools.cache
 def understand_system():
+    """The same for every call (stable prefix for implicit caching): nothing per turn goes in here."""
     with db.connect() as conn:
         rows = conn.execute("SELECT DISTINCT name FROM areas WHERE city = %s ORDER BY name", (CITY,)).fetchall()
     areas = ", ".join(r[0] for r in rows)
@@ -88,14 +92,16 @@ def understand_system():
 
 Fields:
 - area: a neighborhood or district name, exactly as in the list below. Use it when the user names one.
-- near: a station, square, street, Kiez name (e.g. Wrangelkiez, Graefekiez) or landmark, written as the user wrote it but in its base (nominative) form: "am Schlesischen Tor" = Schlesisches Tor, "vom Hermannplatz" = Hermannplatz. Use near OR area, never both. Leave both empty if no place is given and there is no previous plan.
+- near: a station, square, street, Kiez name (e.g. Wrangelkiez, Graefekiez) or landmark, written as the user wrote it but in its base (nominative) form: "am Schlesischen Tor" = Schlesisches Tor, "vom Hermannplatz" = Hermannplatz. Write nicknames out: Kotti = Kottbusser Tor, Schlesi = Schlesisches Tor, Alex = Alexanderplatz, Görli = Görlitzer Bahnhof, Hbf = Hauptbahnhof, Zoo = Zoologischer Garten, Ku'damm = Kurfürstendamm, Warschauer = Warschauer Straße. Use near OR area, never both. Leave both empty if no place is given and there is no previous plan.
 - radius_m: only with near. Default 800. "right next to"/"very close" = 300, "walking distance" = 800, "around"/"area" = 1000.
 - categories: any of cafe, restaurant, bar, pub, fast_food, biergarten, ice_cream, nightclub, food_court, bakery. Empty if not implied. "coffee" = cafe; "drinks"/"cocktails" = bar; "beer garden" = biergarten; "Imbiss"/"takeaway"/"döner" = fast_food and restaurant; "brunch"/"breakfast" = cafe and restaurant; "dinner"/"lunch" = restaurant (unless a category is named).
+  A dish or cuisine alone ("pizza", "pho", "dumplings", "Thai food", "sushi") sets no category, because cafés, bars and snack bars serve dishes too; add restaurant only if the user says restaurant, dinner or lunch. Only "Imbiss"/"takeaway"/"döner"/"snack bar" add fast_food.
 - when: only if the user asks about a time. day = today | tomorrow | Mo Tu We Th Fr Sa Su. time = now | HH:MM (24h) | one of: breakfast (09:00), brunch (11:00), lunch (12:30), afternoon (15:00), dinner (19:00), tonight (20:00), late (23:00).
   "open now"/"right now"/"jetzt" = today now. "tonight"/"heute Abend" = today tonight. "Sunday brunch" = Su brunch. "at 22:30" = today 22:30. "still open at 10pm" = today 22:00. A weekday with no time ("on Sunday") = that day, afternoon.
 - must_have: any of wifi, outdoor_seating, vegan, vegetarian, wheelchair, only when asked for. "work on laptop"/"WLAN" = wifi. "terrace"/"sit outside"/"draußen" = outdoor_seating. "step-free"/"barrierefrei" = wheelchair.
 - soft: the remaining wish in a few words that is not covered above: a dish or cuisine ("ramen", "vietnamese", "Döner"), a place name ("Café Einstein"), or a mood ("quiet", "cozy"). Keep the user's wording and language. Empty if nothing is left. Do not repeat the category ("café" alone is not soft text).
 - soft_kind: name if soft is a place name; dish if a dish, food or cuisine; vibe if a mood or atmosphere. Empty if soft is empty.
+- language: ISO 639-1 code of the language the question is written in ("en", "de", ...), judged by its ordinary words, not by place or dish names: "Ramen am Kottbusser Tor" = de, "Döner near Kotti" = en. In a follow-up, the language of the new message.
 
 Follow-ups: when a previous plan is given, the question may edit it. Return the full new plan: keep every field the user did not change. "closer"/"something nearer" = same near with a smaller radius (halve it, minimum 300); if the previous plan used an area, keep it. "with outdoor seating" = add a must-have. "what about Friday?" = change the day only. A completely new question replaces the plan.
 
@@ -165,7 +171,7 @@ Return: intro = one neutral line saying what was searched (e.g. "Cafés in Kreuz
 - attributes: one entry per requested must-have, with the record's value (yes or unknown).
 - cuisine: cuisines you mention, copied from the record's cuisine list; empty if you mention none.
 
-Rules: never call a place open, or say it has a feature, unless the record says yes. An unknown value must be said as unknown, e.g. "Wi-Fi not confirmed", "hours not confirmed". Do not mention opening hours you are not given. Write in the language of the question."""
+Rules: never call a place open, or say it has a feature, unless the record says yes. An unknown value must be said as unknown, e.g. "Wi-Fi not confirmed", "hours not confirmed". Do not mention opening hours you are not given. Write intro and sentences in the answer language given in the request."""
 
 KEYWORDS = {"open": r"\bopen\b(?!-)|geöffnet",
             "wifi": r"wi-?fi|wlan|internet", "outdoor_seating": r"outdoor|terrace|outside|patio|draußen|terrasse",
@@ -220,10 +226,12 @@ def claim_check(ans: Answer, plan: dict, records: dict):
     return errs
 
 
-def answer_prompt(question, plan, records, errors=None):
-    lines = [f"Question: {question}", "Request: " + json.dumps(plan, ensure_ascii=False), "Records:"]
+def answer_prompt(question, plan, records, errors=None, lang="en"):
+    lines = [f"Question: {question}", f"Answer language: {lang}", "Request: " + json.dumps(plan, ensure_ascii=False),
+             "Records:"]
     for rec in records.values():
-        r = {"place_id": rec["id"], "name": rec["name"], "category": rec["category"], "cuisine": rec["cuisine"]}
+        r = {"place_id": rec["id"], "name": rec["name"], "category": rec["category"], "cuisine": rec["cuisine"],
+             "text": (rec.get("doc") or "")[:DOC_CHARS]}   # the searchable text, so the sentence can say why it fits
         if rec["dist_m"] is not None:
             r["distance_m"] = rec["dist_m"]
         if plan.get("open_at"):
@@ -283,12 +291,12 @@ def fetch_records(conn, ids, plan, dists):
     bit = OpenAt(**plan["open_at"]).bit() if plan.get("open_at") else None
     rows = conn.execute(
         """SELECT osm_type || osm_id AS id, name, category, cuisine, wifi, outdoor_seating, vegan, vegetarian,
-                  wheelchair, hours_state, fresh_date, address, opening_hours, ST_Y(geom) AS lat, ST_X(geom) AS lon,
+                  wheelchair, hours_state, fresh_date, address, opening_hours, doc, ST_Y(geom) AS lat, ST_X(geom) AS lon,
                   CASE WHEN %(bit)s::int IS NULL OR hours_state IS DISTINCT FROM 'ok' THEN 'unknown'
                        WHEN get_bit(open_bits, %(bit)s::int) = 1 THEN 'yes' ELSE 'no' END AS open_at_time
            FROM places WHERE osm_type || osm_id = ANY(%(ids)s)""", {"ids": ids, "bit": bit}).fetchall()
     cols = ["id", "name", "category", "cuisine", *ATTRS, "hours_state", "fresh_date", "address", "opening_hours",
-            "lat", "lon", "open_at_time"]
+            "doc", "lat", "lon", "open_at_time"]
     by_id = {r[0]: dict(zip(cols, r)) for r in rows}
     out = {}
     for pid in ids:
@@ -321,6 +329,39 @@ def clash_note(conn, plan, label):
     return (f"I searched the neighborhood {name}; the district of the same name is larger." if has_district else None)
 
 
+# ---------------------------------------------------------------- plan cache
+
+def plan_key(plan, where, lang, now):
+    """Cache key: the plan after resolve_where (so "Kotti" and "Kottbusser Tor" share it), the answer language
+    and the 15-minute slot of `now` (so "open now" and the stale-hours labels stay correct)."""
+    soft = " ".join((plan.get("soft") or "").casefold().split()) or None
+    return json.dumps({
+        "where": [where.kind, where.id, where.radius_m],
+        "categories": sorted(set(plan.get("categories", []))),
+        "must_have": sorted(set(plan.get("must_have", []))),
+        "open_at": plan.get("open_at"),
+        "soft": soft,
+        "soft_kind": plan.get("soft_kind") if soft else None,
+        "lang": (lang or "en").strip().casefold()[:2],
+        "slot": f"{now:%Y-%m-%d} {now.hour:02d}:{now.minute // 15 * 15:02d}",
+    }, sort_keys=True, ensure_ascii=False)
+
+
+def cache_get(conn, key):
+    row = conn.execute("SELECT answer, places FROM plan_cache WHERE key = %s", (key,)).fetchone()
+    return (row[0], row[1]) if row else None
+
+
+def cache_put(conn, key, answer_text, places):
+    conn.execute("INSERT INTO plan_cache (key, answer, places) VALUES (%s, %s, %s) ON CONFLICT (key) DO NOTHING",
+                 (key, answer_text, json.dumps(places, ensure_ascii=False)))
+
+
+def clear_plan_cache():
+    with db.connect() as conn:
+        conn.execute("DELETE FROM plan_cache")
+
+
 # ---------------------------------------------------------------- graph
 
 class State(TypedDict, total=False):
@@ -329,6 +370,8 @@ class State(TypedDict, total=False):
     plan: dict | None        # QueryPlan as dict (kept across turns for follow-ups)
     places: list[dict]       # last results (kept across turns)
     clarify: dict | None     # {question, options: [{label, where}]} when retrieve can't resolve where
+    lang: str                # answer language from understand (part of the plan cache key)
+    cached: bool             # this turn's answer came from the plan cache
     note: str | None
     answer: str
     debug: dict
@@ -372,10 +415,10 @@ def understand(state: State):
     dbg = {**state.get("debug", {}), "understand_escalated": escalated}
     if plan is None:
         # No place given and nothing to inherit: ask where.
-        return {"plan": None, "debug": dbg,
+        return {"plan": None, "debug": dbg, "lang": u.language,
                 "clarify": {"question": f"Where in {db.load_city(CITY)['name']} should I look? (a neighborhood, station or street)",
                             "options": []}}
-    return {"plan": plan, "clarify": None, "debug": dbg}
+    return {"plan": plan, "clarify": None, "debug": dbg, "lang": u.language}
 
 
 @traced
@@ -383,6 +426,7 @@ def retrieve(state: State):
     if state.get("clarify"):
         return {}
     plan = state["plan"]
+    dbg = dict(state.get("debug", {}))
     conn = _conn()
     qp = QueryPlan.model_validate(plan)
     try:
@@ -396,13 +440,22 @@ def retrieve(state: State):
         opts = suggestions(conn, name)
         q = f"I don't know “{name}”." + (" Did you mean one of these?" if opts else " Which neighborhood, station or street?")
         return {"clarify": {"question": q, "options": opts}}
+    dbg["where"] = where.label
+    if PLAN_CACHE:
+        key = plan_key(plan, where, state.get("lang"), _now(state))
+        hit = cache_get(conn, key)
+        with lf().start_as_current_observation(name="plan_cache", as_type="span", input=json.loads(key)) as span:
+            span.update(output={"hit": hit is not None})
+        dbg.update(cache_key=key, cache_hit=hit is not None)
+        if hit:   # skip retrieve and answer
+            return {"answer": hit[0], "places": hit[1], "cached": True, "debug": dbg}
     stage = "rerank" if qp.soft and qp.soft_kind == "name" else "hybrid"
     with lf().start_as_current_observation(name="retrieve." + stage, as_type="retriever", input=plan) as span:
         hits = retrieve_places(conn, CITY, qp, k=TOP, stage=stage)
         span.update(output=[h.id for h in hits])
     records = fetch_records(conn, [h.id for h in hits], plan, {h.id: h.dist_m for h in hits})
     return {"places": list(records.values()), "note": clash_note(conn, plan, where.label),
-            "debug": {**state.get("debug", {}), "where": where.label, "stage": stage, "n_hits": len(hits)}}
+            "debug": {**dbg, "stage": stage, "n_hits": len(hits)}}
 
 
 def clarify(state: State) -> Command[Literal["retrieve", "understand"]]:
@@ -437,7 +490,7 @@ def answer(state: State):
     dbg.update(claim_ok_first=False, fallback=False)
     for attempt in range(2):
         try:
-            ans, esc = llm.structured("answer", ANSWER_SYSTEM, answer_prompt(state["question"], plan, records, errors),
+            ans, esc = llm.structured("answer", ANSWER_SYSTEM, answer_prompt(state["question"], plan, records, errors, state.get("lang") or "en"),
                                       Answer)
             escalated |= esc
             errors = claim_check(ans, plan, records)
@@ -461,10 +514,14 @@ def answer(state: State):
     tail = [s for s in (summary(list(records.values()), plan, today), note) if s]
     text = body + ("\n\n" + " ".join(tail) if tail else "")
     shown = [records[i] for i in order]
+    if PLAN_CACHE and dbg.get("cache_key") and not dbg["fallback"]:
+        cache_put(_conn(), dbg["cache_key"], text, shown)
     return {"answer": text, "places": shown, "debug": dbg}
 
 
 def route_after_retrieve(state: State):
+    if state.get("cached"):
+        return END
     return "clarify" if state.get("clarify") else "answer"
 
 
@@ -476,7 +533,7 @@ def build(checkpointer):
     g.add_node("answer", answer)
     g.add_edge(START, "understand")
     g.add_edge("understand", "retrieve")
-    g.add_conditional_edges("retrieve", route_after_retrieve, ["clarify", "answer"])
+    g.add_conditional_edges("retrieve", route_after_retrieve, ["clarify", "answer", END])
     g.add_edge("answer", END)
     return g.compile(checkpointer=checkpointer)
 
@@ -506,7 +563,7 @@ def ask(thread_id, message, now=None):
             out = graph.invoke(Command(resume=message), cfg)
         else:
             out = graph.invoke({"question": message, "now": now.isoformat(), "clarify": None, "note": None,
-                                "debug": {}}, cfg)
+                                "cached": False, "debug": {}}, cfg)
         if out.get("__interrupt__"):
             v = out["__interrupt__"][0].value
             res = {"answer": v["question"], "question": v["question"], "options": v["options"], "places": [],
@@ -514,7 +571,8 @@ def ask(thread_id, message, now=None):
         else:
             res = {"answer": out["answer"], "places": [_public(p) for p in out.get("places", [])],
                    "plan": out.get("plan"), "debug": out.get("debug", {})}
-        root.update(output={"answer": res["answer"], "options": res.get("options")})
+        root.update(output={"answer": res["answer"], "options": res.get("options")},
+                    metadata={"plan_cache_hit": res["debug"].get("cache_hit")})
     return res
 
 

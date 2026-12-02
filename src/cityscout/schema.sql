@@ -64,3 +64,11 @@ CREATE INDEX IF NOT EXISTS places_doc_tsv_idx ON places USING gin (doc_tsv);
 
 -- Agent (M3): fuzzy suggestions when a place name is unknown.
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+-- Cost (M4): answers cached by normalized plan + language + 15-minute slot (agent.plan_key). Cleared by ingest.
+CREATE TABLE IF NOT EXISTS plan_cache (
+    key     text PRIMARY KEY,
+    answer  text NOT NULL,
+    places  jsonb NOT NULL,
+    created timestamptz NOT NULL DEFAULT now()
+);
