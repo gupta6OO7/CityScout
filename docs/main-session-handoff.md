@@ -31,7 +31,8 @@
 | M2: Retrieval and evals | done, merged | `retrieve()`, generated eval set, `evals/results.md` |
 | M3: Agent | done, merged | LangGraph agent on Gemini (`gemini-3.5-flash-lite` cheap, `gemini-3.8-flash` heavy), claim check, map page; `evals/agent_results.md`: 91% plans fully correct, claim check 100% first try, ~$0.0016/turn at paid prices. Review fix: sentences may not claim anything the record doesn't say yes to |
 | M4: Cost | done, merged | Prompt fixes (plans 53→57/58, +6% cost), plan cache (hit ≈ ⅓ cost, half latency). Prompt caching verified but reverted (needs ≥4,096 tokens; +49% cost); lookup-retry routing dropped (fixed 0/20). Review fix: a daily-quota 429 fails at once with a friendly message instead of ~2 min of retries |
-| M5: Second city | not written | Config only; consider Overture there |
+| Page redesign | done, merged (PR #1) | Pixel-town restyle in `static/index.html` |
+| M5: Deploy | **handoff written, not started** | `docs/milestones/m5-deploy.md`: Vercel (FastAPI) + Neon Postgres; local ML models swapped for Gemini embeddings and the Jina rerank API; secrets template `.env.production` (gitignored). The second-city milestone was dropped |
 
 ## Decisions so far (all in `docs/design.md`)
 
@@ -66,7 +67,11 @@
 
 1. Parked notes:
    - German answers have English labels and summary.
-   - Well-known squares and parks aren't "near" anchors: Boxhagener Platz, Kollwitzplatz, Mauerpark, Tempelhofer Feld (M1 data gap; seen in `evals/lookup_results.md`). Worth fixing before or alongside M5, since the second city will have the same gap.
-   - The plan-cache eval ran 25/37 questions before the daily quota ran out; re-run `evals_cache` on a fresh day if a full table is wanted.
-2. Free-tier limits: ~20 heavy-model requests/day; the cheap model's daily limit also runs out after a couple of full eval runs. Plan eval runs accordingly.
-3. Write the M5 handoff: a second city through config only (consider Overture there), plus the squares/parks anchors if the user wants them in.
+   - Well-known squares and parks aren't "near" anchors: Boxhagener Platz, Kollwitzplatz, Mauerpark, Tempelhofer Feld (M1 data gap; seen in `evals/lookup_results.md`).
+   - The plan-cache eval ran 25/37 questions before the daily quota ran out.
+2. Free-tier limits: ~20 heavy-model requests/day; the cheap model's daily limit also runs out after a couple of full eval runs. A public site spends the same quota, hence the rate-limit rule in M5.
+3. When the user says M5 is done, review `m5-deploy`. Check in particular:
+   - retrieval numbers with Gemini embeddings vs e5 (`evals/results.md`), stage by stage
+   - no env files or keys committed; `.env.production` stays local
+   - the Vercel bundle has no osmium/fastembed/onnxruntime; local runs still work (`docker compose` DB + same code)
+   - the live URL: a clarify choice, a follow-up, and the quota message path
