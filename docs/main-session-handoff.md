@@ -30,7 +30,7 @@
 | M1: Data | done, merged | Ingest, schema, coverage report (`docs/reports/berlin-coverage.md`). ~14k places, 97 neighborhoods, ~9.4k street anchors |
 | M2: Retrieval and evals | done, merged | `retrieve()`, generated eval set, `evals/results.md` |
 | M3: Agent | done, merged | LangGraph agent on Gemini (`gemini-3.5-flash-lite` cheap, `gemini-3.8-flash` heavy), claim check, map page; `evals/agent_results.md`: 91% plans fully correct, claim check 100% first try, ~$0.0016/turn at paid prices. Review fix: sentences may not claim anything the record doesn't say yes to |
-| M4: Cost | not written | Model routing, plan cache, prompt caching, cost and quality before/after |
+| M4: Cost | **handoff written, not started** | `docs/milestones/m4-cost.md`: dish-category and vibe-answer prompt fixes, routing rules, plan cache (Postgres, key after `resolve_where` + language + 15-min slot), implicit prompt caching, before/after table |
 | M5: Second city | not written | Config only; consider Overture there |
 
 ## Decisions so far (all in `docs/design.md`)
@@ -64,6 +64,10 @@
 
 ## Next steps
 
-1. Open M3 notes to carry into M4 or later: dish questions get `[restaurant, fast_food]` (all 5 plan mismatches); "vibe" answers say little ("It is a bar.") because the answer step sees only name/category/cuisine, so pass it the place's search text; German answers have English labels and summary.
-2. Write the M4 (Cost) handoff: routing heuristics beyond "escalate on invalid output", the plan cache (key = normalized plan + 15-minute slot), Gemini implicit prompt caching (stable prefix above the model's minimum size; verify the cached-token count in usage metadata), and cost and quality before/after on the handwritten set.
+1. Open M3 note, still parked: German answers have English labels and summary. (The dish-category and vibe-answer notes went into M4.)
+2. When the user says M4 is done, review the `m4-cost` branch as above. Check in particular:
+   - the cache key: built after `resolve_where`, includes the answer language and time slot; no wrong hits on the near-miss set; cache cleared on ingest
+   - whether cached tokens are really non-zero (or the reason they aren't), from the usage metadata, not assumed
+   - each kept routing rule has a measured reason; the before/after table compares like with like (same set, same fixed "now")
+   - plan accuracy didn't drop with the prompt changes
 3. Then M5: a second city through config only.
