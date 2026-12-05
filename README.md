@@ -71,7 +71,7 @@ Data © OpenStreetMap contributors, ODbL.
 
 The page and `/ask` run as one Python function on **Vercel**; the database is **Neon** Postgres (added through the Vercel Marketplace). Embeddings and rerank come from the **Jina** API, the LLM from **Gemini**, tracing from **Langfuse Cloud**. Nothing heavy is bundled: the install is the `[project] dependencies` in `pyproject.toml` (no osmium, fastembed or onnxruntime).
 
-- Config: `[tool.vercel] entrypoint` in `pyproject.toml` points at `src/cityscout/web.py:app`; `vercel.json` gives the function 60 s.
+- Config: `[tool.vercel] entrypoint` in `pyproject.toml` points at `src/cityscout/web.py:app`; `vercel.json` gives the function 90 s; the web app retries busy Gemini/Jina calls only twice so a turn fits.
 - Env vars on Vercel (Production): `DATABASE_URL` (Neon **pooled** URL, set by the integration), `GEMINI_API_KEY`, `JINA_API_KEY`, `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY`, `LANGFUSE_BASE_URL`. Keep the values in `.env.production` (gitignored).
 - Load the database: run `ingest` and `embed` locally, then apply the schema to Neon and copy the data tables with the **unpooled** URL (`DATABASE_URL_UNPOOLED` in `.env.production`):
 

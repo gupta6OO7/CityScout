@@ -4,11 +4,14 @@ from pathlib import Path
 import psycopg
 from fastapi import FastAPI
 from fastapi.responses import FileResponse
+from google.genai import errors
 from pydantic import BaseModel
 
-from . import agent, llm
+from . import agent, embed, llm
 from .trace import lf
 
+# A turn must fit the function's time limit (vercel.json): retry busy APIs twice (5 s + 10 s), not 5 times.
+llm.RETRIES = embed.RETRIES = 2
 app = FastAPI()
 INDEX = Path(__file__).with_name("static") / "index.html"
 
@@ -33,6 +36,10 @@ def ask(body: AskIn):
             r = agent.ask(body.thread_id, body.message)
     except llm.QuotaExhausted:
         return {"answer": "The free daily Gemini quota is used up. Try again tomorrow.", "places": []}
+    except errors.APIError as e:
+        if e.code != 429 and (e.code or 0) < 500:
+            raise
+        return {"answer": "Gemini is busy right now (too many requests). Try again in a minute.", "places": []}
     lf().flush()
     out = {"answer": r["answer"], "places": r["places"]}
     if r.get("question"):
