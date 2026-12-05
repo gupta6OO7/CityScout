@@ -8,6 +8,10 @@ Ask for a place to eat or drink in Berlin in plain language, in English or Germa
 
 **Live:** https://city-scout-eight.vercel.app/ (free-tier APIs, so it may say the daily quota is used up).
 
+![CityScout demo: a question answered with numbered pins, a follow-up that adds outdoor seating, and a "which Hauptstraße?" choice](docs/demo.gif)
+
+*Recorded on the live site (waiting time cut): ask → answer with checked claims and pins → follow-up → clarify an ambiguous street.*
+
 It's a personal side project, built in five milestones to learn how a real retrieval-plus-agent system is put together, measured and shipped.
 
 ---
